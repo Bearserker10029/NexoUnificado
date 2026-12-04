@@ -8,9 +8,12 @@ desde Python/Flask a Go:
 | A | `voip-gateway` | `voip-gateway/app.py` (Flask + Gunicorn) | `voip-gateway/*.go` (binario único) |
 | B | `assistant` | `assistant/app.py`, `providers.py`, `nextcloud.py` (Flask + Gunicorn) | `assistant/*.go` (binario único) |
 
-Los ficheros Python originales **se conservan** como referencia funcional del
-contrato y para que la suite de caracterización siga siendo ejecutable. Las
-imágenes de Docker construyen y ejecutan únicamente el binario Go.
+Los ficheros Python originales **se retiraron** una vez validada la
+migración (comparativa de contrato HTTP ejecutada, pruebas unitarias y
+`-race` en verde, `govulncheck` y Trivy sin hallazgos): el repositorio no
+conserva código muerto y las imágenes de Docker construyen y ejecutan
+únicamente el binario Go. La tabla anterior conserva los nombres solo como
+referencia histórica de lo que sustituyó cada fase.
 
 Estado: fases A y B implementadas, compiladas, con pruebas unitarias, `-race`,
 `govulncheck`, Trivy y comparativa de contrato HTTP ejecutadas. La prueba de

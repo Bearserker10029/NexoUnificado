@@ -97,8 +97,7 @@ mismo esquema, IP y puerto:
 | `/jitsi/` | Videoconferencia Jitsi | Sin cuenta adicional |
 | `/voip/` | Telefonía WebRTC | Keycloak; extensión SIP automática |
 | `/airi/` | [Asistente IA con chat y voz en español](evidencias/asistente-ia/README.md) | Keycloak; habilitación por empresa |
-| `/docs/apps/external/6` | [Nexo Workspace](docs/nexo-workspace.md), página inicial dentro de Nextcloud: pestañas y pantalla dividida | La sesión ya iniciada de Nextcloud o Keycloak |
-| `/docs/workspace/` | Nexo Workspace en pantalla completa (sin el topbar de Nextcloud) | La sesión ya iniciada de Nextcloud o Keycloak |
+| `/docs/workspace/` | [Nexo Workspace](docs/nexo-workspace.md), página inicial dentro de Nextcloud: pestañas y pantalla dividida | La sesión ya iniciada de Nextcloud o Keycloak |
 | `/grafana/` | Monitoreo | Administrador de Grafana |
 | `/keycloak/admin/` | Consola de identidad (proveedor) | Administrador de Keycloak |
 | `/docs/admin-login` | Acceso local de administración de Nextcloud | `NC_ADMIN_USER` |
@@ -190,17 +189,16 @@ docker exec nexo-asterisk asterisk -rx "dialplan show internal"
 ## Nexo Workspace (pestañas y pantalla dividida)
 
 `nexo-workspace` es un servicio propio en Go (sin dependencias de runtime) que
-sirve un shell con pestañas persistentes y vista dividida. Dentro de Nextcloud
-se abre en `/docs/apps/external/6`: el topbar de Nextcloud queda arriba y
-debajo aparecen solo la barra de pestañas y el contenido de la aplicación
-activa (la topbar propia de Workspace y la cabecera interna de cada app de
-Nextcloud se ocultan). El menú de aplicaciones de Nextcloud abre o reutiliza
-una pestaña de Workspace en lugar de navegar; la entrada «Espacio de trabajo»
-no aparece en la rejilla. Cuando no hay pestañas se muestra el Dashboard de
-Nextcloud como vista de inicio. Es la página inicial (`core defaultpage`);
-`/docs/apps/dashboard/` redirige a ella. La ruta `/docs/workspace/` permite
-abrirlo en pantalla completa, con su propio lanzador y sin el topbar de
-Nextcloud (`/workspace/` mantiene la compatibilidad).
+sirve un shell con pestañas persistentes y vista dividida. Su URL canónica es
+`/docs/workspace/`: en la navegación de primer nivel Nginx sirve ahí mismo la
+página de Nextcloud (topbar con el menú de aplicaciones) y esa página incrusta
+el shell como iframe, de modo que debajo del topbar aparecen solo la barra de
+pestañas y el contenido de la aplicación activa (la cabecera interna de cada
+app de Nextcloud se retira en el servidor). El menú de aplicaciones de
+Nextcloud abre o reutiliza una pestaña de Workspace en lugar de navegar; la
+entrada «Espacio de trabajo» no aparece en la rejilla. Cuando no hay pestañas
+se muestra el Dashboard de Nextcloud como vista de inicio. Es la página
+inicial (`core defaultpage`); `/docs/apps/dashboard/` redirige a ella.
 
 No duplica el acceso: deduce la identidad de las cookies que ya existen
 (Keycloak/Nextcloud) y, si no hay sesión, redirige a `/voip-sso/entrar`.
@@ -264,10 +262,18 @@ Otros documentos técnicos:
 
 ## Licencias
 
-Asterisk es GPLv2+; Keycloak usa Apache-2.0; Nextcloud Server y `user_oidc` usan
-AGPLv3+; MariaDB usa GPLv2; ClamAV usa GPLv2. Tryit-JsSIP y JsSIP conservan su
-licencia MIT en `voip/LICENSE` y `voip/ATTRIBUTION.txt`. Flask, Requests, PyJWT y
-Gunicorn mantienen sus licencias permisivas en la imagen `voip-gateway`.
+El código propio de NexoUnificado (`nexo-workspace`, las apps de Nextcloud
+`nexo_sync` y `nexo_workspace`, `voip-gateway`, `assistant` y los scripts) se
+distribuye bajo **Apache-2.0** (archivo `LICENSE` en la raíz). Las apps que
+se cargan dentro de Nextcloud declaran **AGPLv3+** en su `info.xml`, por la
+convención del ecosistema de apps de Nextcloud.
+
+Los servicios de terceros se despliegan con sus imágenes oficiales, sin
+redistribuir su código fuente, y conservan su propia licencia: Asterisk es
+GPLv2+; Keycloak y Element Web usan Apache-2.0; Nextcloud Server, `user_oidc`,
+Synapse y Grafana usan AGPLv3+; MariaDB y ClamAV usan GPLv2; Collabora Online
+es MPLv2; Jitsi Meet es Apache-2.0. Tryit-JsSIP y JsSIP conservan su licencia
+MIT en `voip/LICENSE` y `voip/ATTRIBUTION.txt`.
 
 | Componente del asistente | Licencia |
 | --- | --- |

@@ -68,9 +68,14 @@ class MultiempresaEstatico(unittest.TestCase):
             self.assertIn(f"[tenant-{name}-endpoint](!)", text)
             self.assertIn(f"[{extension}](tenant-{name}-endpoint)", text)
             self.assertIn("transport=transport-tls", text)
-        gateway = (ROOT / "voip-gateway/app.py").read_text(encoding="utf-8")
-        self.assertIn("transport=transport-ws", gateway)
-        self.assertIn('context = f"tenant-{tenant}" if tenant else "internal"', gateway)
+        # La pasarela Go genera el endpoint WebSocket y el contexto por
+        # empresa (el Python original fue retirado tras la migracion).
+        gateway = (ROOT / "voip-gateway/handlers.go").read_text(encoding="utf-8")
+        self.assertIn('"wss://" + r.Host + "/asterisk/ws"', gateway)
+        self.assertIn('ViaTransport: "wss"', gateway)
+        provisioning = (ROOT / "voip-gateway/provisioning.go").read_text(encoding="utf-8")
+        self.assertIn('context := "internal"', provisioning)
+        self.assertIn('context = "tenant-" + *tenant', provisioning)
 
     def test_homeservers_sin_federacion(self):
         servers = []
@@ -123,7 +128,9 @@ class MultiempresaEstatico(unittest.TestCase):
         self.assertIn("dialplan show internal", (ROOT / "README.md").read_text(encoding="utf-8"))
 
     def test_python_valido(self):
-        for path in ("scripts/nexo-tenant.py", "voip-gateway/app.py", "tests/test_multiempresa.py"):
+        # La pasarela y el asistente viven en Go; el Python restante es de
+        # herramienta (generacion de tenants).
+        for path in ("scripts/nexo-tenant.py", "tests/test_multiempresa.py"):
             py_compile.compile(str(ROOT / path), doraise=True)
 
 

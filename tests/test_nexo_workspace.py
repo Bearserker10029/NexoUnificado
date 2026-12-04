@@ -115,7 +115,40 @@ class AiriPorEmpresaTest(unittest.TestCase):
         # inicio y la entrada que Nginx oculta del menu.
         self.assertIn("$sites[6] = [", setup)
         self.assertIn("'Espacio de trabajo'", setup)
-        self.assertIn('occ config:app:set core defaultpage --value="/apps/external/6"', setup)
+        self.assertIn('occ config:app:set core defaultpage --value="/docs/workspace/"', setup)
+
+
+class UrlCanonicaDelWorkspaceTest(unittest.TestCase):
+    """El espacio de trabajo vive en /docs/workspace/: la navegacion de primer
+    nivel recibe la pagina de Nextcloud (topbar con el menu) reescrita por
+    dentro, y el iframe de esa pagina recibe el shell Go."""
+
+    def test_nginx_sirve_nextcloud_en_primer_nivel_y_shell_en_iframe(self):
+        nginx = (ROOT / "nginx/conf.d/default.conf").read_text(encoding="utf-8")
+        # Solo la navegacion de primer nivel se reescribe: el iframe del
+        # wrapper pide la misma URL con Sec-Fetch-Dest: iframe y cae al shell
+        # (asi no hay bucle de reescritura).
+        self.assertIn('if ($http_sec_fetch_dest = "document")', nginx)
+        self.assertIn("rewrite ^ /docs/apps/external/6 last;", nginx)
+        self.assertIn("proxy_pass http://nexo-workspace:8080/;", nginx)
+
+    def test_portada_y_dashboard_usan_la_url_canonica(self):
+        setup = (ROOT / "nextcloud/tenants-oidc-setup.sh").read_text(encoding="utf-8")
+        self.assertIn('defaultpage --value="/docs/workspace/"', setup)
+        nginx = (ROOT / "nginx/conf.d/default.conf").read_text(encoding="utf-8")
+        self.assertNotIn("return 302 https://$http_host/docs/apps/external/6;", nginx)
+        self.assertIn("return 302 https://$http_host/docs/workspace/;", nginx)
+
+    def test_el_shell_no_tiene_interfaz_propia_de_menu(self):
+        shell = (WORKSPACE / "templates/shell.html").read_text(encoding="utf-8")
+        self.assertNotIn("launcher", shell)
+        self.assertNotIn('class="topbar"', shell)
+        script = (WORKSPACE / "static/app.js").read_text(encoding="utf-8")
+        self.assertNotIn("renderLauncher", script)
+        self.assertNotIn("launcherToggle", script)
+        css = (WORKSPACE / "static/app.css").read_text(encoding="utf-8")
+        self.assertNotIn(".launcher {", css)
+        self.assertNotIn("--topbar-height", css)
 
 
 if __name__ == "__main__":

@@ -40,12 +40,17 @@ El servicio ya está declarado en `docker-compose.yml` y publicado por Nginx
 en `/docs/workspace/`, dentro del prefijo de Nextcloud para que viaje su cookie
 de sesión. La ruta antigua `/workspace/` redirige a la nueva.
 
-La vista integrada es `/docs/apps/external/6`: External Sites la muestra
-**dentro de Nextcloud**, de modo que el topbar de Nextcloud queda arriba,
-debajo la barra de pestañas y, a continuación, solo el contenido de la
-aplicación activa. La topbar propia de Workspace se oculta en este modo.
-Su menú de aplicaciones es el de Nextcloud (la rejilla del topbar), que
-abre o reutiliza una pestaña de Workspace en lugar de navegar.
+La URL canónica es `/docs/workspace/`. En la navegación de primer nivel
+Nginx reescribe por dentro la petición a la página de External Sites id 6,
+de modo que el topbar de Nextcloud queda arriba, debajo la barra de
+pestañas y, a continuación, solo el contenido de la aplicación activa.
+Esa página incrusta de nuevo `/docs/workspace/` como iframe y ese pedido
+(`Sec-Fetch-Dest: iframe`) es el que recibe el shell. No hay bucle porque
+cada contexto de navegación recibe una respuesta distinta. El shell no
+tiene menú propio: su menú de aplicaciones es el de Nextcloud (la rejilla
+del topbar), que abre o reutiliza una pestaña de Workspace en lugar de
+navegar. Abrir la URL en una pestaña del navegador muestra exactamente
+esa misma página, así que no existe modo independiente.
 
 ### Cabecera interna de Nextcloud (app `nexo_workspace`)
 
@@ -73,7 +78,7 @@ y se habilita en `nextcloud/poblar-menu-entrypoint.sh`. Si se quiere embeber
 otra app de Nextcloud sin cabecera, hay que añadirla a `EMBEDDED_APPS` en
 `lib/Middleware/EmbeddedLayoutMiddleware.php`.
 `nextcloud/poblar-menu-entrypoint.sh` mantiene esa entrada con
-`redirect: false` y configura `/apps/external/6` como `core defaultpage`; por
+`redirect: false` y configura `/docs/workspace/` como `core defaultpage`; por
 eso Workspace es la página inicial después del login OIDC y `/docs/` no cae en
 el Dashboard. La entrada «Espacio de trabajo» no aparece en la rejilla: la app
 External Sites no permite ocultar una entrada sin ocultar también su página
@@ -232,7 +237,7 @@ API:
 | Método | Ruta | Descripción |
 | --- | --- | --- |
 | `GET` | `/healthz` | Salud del servicio (sin sesión). |
-| `GET` | `/docs/workspace/` | El shell (HTML). |
+| `GET` | `/docs/workspace/` | El shell (HTML). Con `Sec-Fetch-Dest: document`, Nginx sirve en su lugar la página de Nextcloud que lo incrusta. |
 | `GET` | `/docs/workspace/api/bootstrap` | Identidad + catálogo + estado guardado, en una sola petición. |
 | `GET` | `/docs/workspace/api/state` | Estado guardado de la persona. |
 | `PUT` | `/docs/workspace/api/state` | Guarda el estado (JSON, máx. 64 KiB). |
@@ -249,8 +254,6 @@ API:
 * **Vista de inicio**: cuando no hay pestañas, el panel principal muestra el
   Dashboard de Nextcloud. Al abrir una aplicación desaparece y, al cerrar la
   última pestaña, vuelve.
-* **Aplicaciones** (botón del topbar de Workspace): lanzador del catálogo en
-  el acceso directo `/docs/workspace/`, donde no hay topbar de Nextcloud.
 * **Barra de pestañas**: siempre visible, incluso sin pestañas abiertas. Se
   desplaza horizontalmente cuando hay muchas.
 * **Pestañas**: clic para activar, `×` para cerrar, clic con el botón central
@@ -446,8 +449,9 @@ Cobertura de las pruebas:
 No se han ejecutado en este entorno (no hay el stack completo con sus
 secretos). Procedimiento recomendado con el despliegue real:
 
-1. Entrar en `https://<NEXO_HOST>:8443/docs/apps/dashboard/`: debe redirigir a
-   `/docs/apps/external/6`, mostrar el topbar de Nextcloud y, debajo, la barra
+1. Entrar en `https://<NEXO_HOST>:8443/docs/workspace/` (o en
+   `/docs/apps/dashboard/`, que redirige a ella): la URL debe seguir siendo
+   `/docs/workspace/`, con el topbar de Nextcloud arriba y, debajo, la barra
    de pestañas y el Dashboard de Nextcloud (sin un segundo Nextcloud dentro).
    Si ya había pestañas guardadas, se restauran.
 2. Abrir el menú de aplicaciones de Nextcloud: **«Espacio de trabajo» no debe
@@ -482,8 +486,8 @@ secretos). Procedimiento recomendado con el despliegue real:
   (`/data/workspace-state.json`). Es el único dato persistente del servicio.
 * El catálogo se lee **al arrancar**. Para recargarlo sin reiniciar el
   contenedor: `docker compose restart nexo-workspace`.
-* `core defaultpage` apunta a `/apps/external/6`. Si se quiere conservar otra
-  página inicial, hay que quitar esa línea de los dos scripts de menú (o
+* `core defaultpage` apunta a `/docs/workspace/`. Si se quiere conservar otra
+  página inicial, hay que quitar esa línea de los scripts de menú (o
   cambiarla) antes del siguiente `docker compose up -d`.
 * El servicio expone `--healthcheck` (usado por el `healthcheck` de Compose)
   y `/healthz`.

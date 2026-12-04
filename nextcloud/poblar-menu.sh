@@ -168,11 +168,11 @@ echo "Escribiendo las 6 entradas en la appconfig de External Sites..."
 occ config:app:set external sites --value="$SITES_JSON"
 occ config:app:set external max_site --value=6
 
-# Nexo Workspace es la pagina inicial: External Sites la muestra dentro de
-# Nextcloud (con su barra superior) en /docs/apps/external/6. Al ser una
+# Nexo Workspace es la pagina inicial en su URL canonica /docs/workspace/
+# (aqui Nextcloud muestra su topbar y el shell va como iframe). Al ser una
 # pagina predeterminada de core, se aplica tambien a usuarios con otra
 # preferencia guardada y despues del login OIDC.
-occ config:app:set core defaultpage --value="/apps/external/6"
+occ config:app:set core defaultpage --value="/docs/workspace/"
 
 echo "Verificando que lo guardado sea JSON valido con la forma esperada..."
 occ config:app:get external sites | docker exec -i "$CONTENEDOR" php -r '

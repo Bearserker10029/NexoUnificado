@@ -113,8 +113,7 @@ func (a *App) publicPathFor(r *http.Request, upstreamPath string) string {
 }
 
 func (a *App) shell(w http.ResponseWriter, r *http.Request) {
-	identity, err := a.resolveIdentity(r)
-	if err != nil {
+	if _, err := a.resolveIdentity(r); err != nil {
 		a.loginRedirect(w, r)
 		return
 	}
@@ -122,7 +121,6 @@ func (a *App) shell(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	data := map[string]any{
 		"BasePath": a.basePathFor(r),
-		"User":     identity.DisplayName,
 	}
 	if err := a.templates.ExecuteTemplate(w, "shell.html", data); err != nil {
 		// Las cabeceras ya salieron: no se Filtera el error interno al cliente.

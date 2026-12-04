@@ -204,6 +204,8 @@ done
 echo "Iconos del menu presentes en $ICON_DIR."
 occ config:app:set external sites --value="$(cat /tmp/nexo-tenant-sites.json)"
 occ config:app:set external max_site --value="$(php -r 'echo max(array_keys(json_decode(file_get_contents("/tmp/nexo-tenant-sites.json"), true, 512, JSON_THROW_ON_ERROR)));')"
-# La portada sigue siendo el espacio de trabajo (id 6, oculto del menu por
-# Nginx). Se fija aqui para que reescribir las entradas de empresa no la mueva.
-occ config:app:set core defaultpage --value="/apps/external/6"
+# La portada sigue siendo el espacio de trabajo en su URL canonica
+# (/docs/workspace/ sirve el topbar de Nextcloud en primer nivel y el shell
+# como iframe). Se fija aqui para que reescribir las entradas de empresa no
+# la mueva.
+occ config:app:set core defaultpage --value="/docs/workspace/"

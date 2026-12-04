@@ -151,11 +151,12 @@ echo "Escribiendo las 6 entradas en la appconfig de External Sites..."
 occ config:app:set external sites --value="$SITES_JSON"
 occ config:app:set external max_site --value=6
 
-# Pagina inicial: External Sites muestra el shell dentro de Nextcloud (su
-# topbar queda arriba) en /docs/apps/external/6. defaultpage tiene prioridad
-# sobre defaultapp y sobre preferencias personales, asi que el espacio de
-# trabajo aparece al entrar y despues del login OIDC.
-occ config:app:set core defaultpage --value="/apps/external/6"
+# Pagina inicial: el espacio de trabajo en su URL canonica (/docs/workspace/
+# sirve el topbar de Nextcloud en primer nivel y el shell como iframe).
+# defaultpage tiene prioridad sobre defaultapp y sobre preferencias
+# personales, asi que el espacio de trabajo aparece al entrar y despues del
+# login OIDC.
+occ config:app:set core defaultpage --value="/docs/workspace/"
 
 echo "Menu unificado poblado (Telefonía, Videoconferencia, Chat, Monitoreo, Asistente IA, Espacio de trabajo)."
 echo "Monitoreo queda restringido al grupo 'admin'. Para reasignar grupos sin"

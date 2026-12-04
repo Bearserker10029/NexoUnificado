@@ -33,13 +33,8 @@
     divider: document.getElementById('divider'),
     workspace: document.getElementById('workspace'),
     home: document.getElementById('home'),
-    launcher: document.getElementById('launcher'),
-    launcherList: document.getElementById('launcher-list'),
-    launcherToggle: document.getElementById('launcher-toggle'),
-    launcherClose: document.getElementById('launcher-close'),
     splitToggle: document.getElementById('split-toggle'),
     orientationToggle: document.getElementById('orientation-toggle'),
-    userLabel: document.getElementById('user-label'),
     status: document.getElementById('status')
   };
 
@@ -57,9 +52,10 @@
   var dragTabId = '';
   var dragging = false;
 
-  // Dentro de Nextcloud el shell no necesita su propia barra: la pagina que lo
-  // embebe ya tiene topbar. Se oculta y se engancha su menu de aplicaciones
-  // para que elegir una aplicacion abra una pestana en lugar de navegar.
+  // El shell no tiene interfaz propia de menu: siempre vive dentro de la
+  // pagina de Nextcloud (la que lleva el topbar con el menu de aplicaciones).
+  // Se engancha ese menu para que elegir una aplicacion abra una pestana
+  // en lugar de navegar fuera del espacio de trabajo.
   var embeddedDoc = embeddedMenuDocument();
   if (embeddedDoc) {
     body.classList.add('is-embedded');
@@ -179,9 +175,6 @@
       apps = data.apps || [];
       maxTabs = data.maxTabs || maxTabs;
       if (data.iframeSandbox) { iframeSandbox = data.iframeSandbox; }
-      if (identity && identity.displayName) {
-        el.userLabel.textContent = identity.displayName;
-      }
       if (data.state && data.state.tabs && data.state.tabs.length) {
         State.applyState(model, data.state, maxTabs);
       } else {
@@ -442,7 +435,6 @@
     renderTabs();
     renderPanes();
     renderControls();
-    renderLauncher();
   }
 
   function renderTabs() {
@@ -542,43 +534,6 @@
     el.orientationToggle.textContent = model.split.orientation === 'vertical' ? 'Uno sobre otro' : 'Lado a lado';
   }
 
-  function renderLauncher() {
-    el.launcherList.textContent = '';
-    apps.forEach(function (app) {
-      var item = document.createElement('li');
-      var button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'launcher__item';
-
-      var icon = document.createElement('span');
-      icon.className = 'launcher__icon';
-      icon.textContent = app.icon || '•';
-      button.appendChild(icon);
-
-      var name = document.createElement('span');
-      name.textContent = app.title;
-      button.appendChild(name);
-
-      if (app.external) {
-        var meta = document.createElement('span');
-        meta.className = 'launcher__meta';
-        meta.textContent = app.openInNewTab ? 'nueva pestaña' : 'externo';
-        button.appendChild(meta);
-      }
-
-      button.addEventListener('click', function () {
-        if (app.openInNewTab) {
-          window.open(app.url, '_blank', 'noopener');
-          return;
-        }
-        openApp(app);
-      });
-
-      item.appendChild(button);
-      el.launcherList.appendChild(item);
-    });
-  }
-
   function moveFocus(index, step) {
     var buttons = el.tabstrip.querySelectorAll('.tab');
     if (!buttons.length) { return; }
@@ -600,7 +555,6 @@
     }
     frameFor(result.tab);
     homeVisible = false;
-    closeLauncher();
     renderAll();
     persist();
     return true;
@@ -715,29 +669,9 @@
   }
 
   /* --------------------------------------------------------------------- */
-  /* Lanzador                                                               */
-  /* --------------------------------------------------------------------- */
-
-  function openLauncher() {
-    el.launcher.hidden = false;
-    el.launcherToggle.setAttribute('aria-expanded', 'true');
-  }
-
-  function closeLauncher() {
-    el.launcher.hidden = true;
-    el.launcherToggle.setAttribute('aria-expanded', 'false');
-  }
-
-  function toggleLauncher() {
-    if (el.launcher.hidden) { openLauncher(); } else { closeLauncher(); }
-  }
-
-  /* --------------------------------------------------------------------- */
   /* Eventos                                                                */
   /* --------------------------------------------------------------------- */
 
-  el.launcherToggle.addEventListener('click', toggleLauncher);
-  el.launcherClose.addEventListener('click', closeLauncher);
   el.splitToggle.addEventListener('click', toggleSplit);
   el.orientationToggle.addEventListener('click', toggleOrientation);
 
@@ -746,10 +680,6 @@
   el.divider.addEventListener('pointerup', onDividerUp);
   el.divider.addEventListener('pointercancel', onDividerUp);
   el.divider.addEventListener('keydown', onDividerKey);
-
-  document.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape') { closeLauncher(); }
-  });
 
   window.addEventListener('resize', layoutFrames);
 
