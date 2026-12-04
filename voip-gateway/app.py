@@ -496,8 +496,29 @@ def _find_login_provider(identifier):
             response = requests.get(f"{KC_INTERNAL}/admin/realms/{realm}/users", params=params,
                                     headers={"Authorization": f"Bearer {token}"}, timeout=10)
             if response.ok and response.json():
+                user = response.json()[0]
+                _require_totp_before_login(realm, user, token)
                 return provider_id
     return None
+
+
+def _require_totp_before_login(realm, candidate, token):
+    """Asigna Configure OTP al usuario existente antes de enviarlo a su primer login."""
+    user_id = candidate.get("id")
+    if not user_id or candidate.get("totp"):
+        return
+    headers = {"Authorization": f"Bearer {token}"}
+    url = f"{KC_INTERNAL}/admin/realms/{realm}/users/{user_id}"
+    response = requests.get(url, headers=headers, timeout=10)
+    response.raise_for_status()
+    user = response.json()
+    if user.get("totp"):
+        return
+    actions = user.get("requiredActions") or []
+    if "CONFIGURE_TOTP" not in actions:
+        user["requiredActions"] = [*actions, "CONFIGURE_TOTP"]
+        updated = requests.put(url, json=user, headers=headers, timeout=10)
+        updated.raise_for_status()
 
 
 @app.route("/entrar", methods=["GET", "POST"])
@@ -579,6 +600,7 @@ def internal_sync():
                 "username": username, "enabled": True, "emailVerified": True,
                 "firstName": first or username, "lastName": last or "-",
                 "email": data.get("email") or f"{username}@{tenant}.nexo.local",
+                "requiredActions": ["CONFIGURE_TOTP"],
                 "credentials": [{"type": "password", "temporary": True,
                                  "value": data.get("password") or secrets.token_urlsafe(24)}],
             })

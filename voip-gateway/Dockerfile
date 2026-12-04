@@ -1,11 +1,25 @@
-FROM python:3.13-alpine
+# syntax=docker/dockerfile:1
+# SPDX-FileCopyrightText: 2026 Kent Lin, Luis Quillas, Jeniffer Castillo
+# SPDX-License-Identifier: Apache-2.0
+FROM golang:1.27.4-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY *.go ./
+COPY templates-go/ templates-go/
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/voip-gateway .
 
+FROM alpine:3.23
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates \
+    && addgroup -g 10001 -S nexo \
+    && adduser -u 10001 -S -G nexo -H -s /sbin/nologin nexo \
+    && mkdir -p /data \
+    && chown 10001:10001 /data
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py .
-COPY templates/ templates/
-RUN adduser -D -H -u 10001 nexo && mkdir -p /data && chown nexo:nexo /data
-USER 10001
+COPY --from=build /out/voip-gateway /app/voip-gateway
+USER 10001:10001
 EXPOSE 5000
-CMD ["gunicorn", "--workers", "1", "--threads", "8", "--bind", "0.0.0.0:5000", "app:app"]
+CMD ["/app/voip-gateway"]

@@ -31,6 +31,7 @@ services:
     volumes:
       - nextcloud_data:/var/www/html
       - ./nextcloud/apps/nexo_sync:/var/www/html/custom_apps/nexo_sync:ro
+      - ./nextcloud/apps/nexo_workspace:/var/www/html/custom_apps/nexo_workspace:ro
       - ./tenants/registry.json:/tenants/registry.json:ro
       - ./nextcloud/tenants-oidc-setup.sh:/tenants-oidc-setup.sh:ro
       - ./nextcloud/external-icons:/nexo-icons:ro

@@ -16,3 +16,11 @@ wg*.conf
 # Python
 __pycache__/
 *.pyc
+
+# Go (binarios locales de desarrollo y pruebas)
+*.exe
+*.test
+
+# Nexo Workspace (estado local cuando se ejecuta fuera de Docker)
+nexo-workspace/data/
+

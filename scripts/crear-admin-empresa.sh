@@ -19,7 +19,8 @@ kcadm config credentials --server http://localhost:8080 --realm master \
 uid=$(kcadm get users -r "$realm" -q username="$ADMIN_USER" -q exact=true --fields id --format csv --noquotes)
 if [ -z "$uid" ]; then
   kcadm create users -r "$realm" -s username="$ADMIN_USER" -s enabled=true -s emailVerified=true \
-    -s email="$ADMIN_EMAIL" -s firstName="Administrador" -s lastName="$TENANT"
+    -s email="$ADMIN_EMAIL" -s firstName="Administrador" -s lastName="$TENANT" \
+    -s 'requiredActions=["CONFIGURE_TOTP"]'
   uid=$(kcadm get users -r "$realm" -q username="$ADMIN_USER" -q exact=true --fields id --format csv --noquotes)
   kcadm set-password -r "$realm" --username "$ADMIN_USER" --new-password "$ADMIN_PASSWORD" --temporary
 fi

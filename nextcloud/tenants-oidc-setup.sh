@@ -78,8 +78,16 @@ php <<'PHP' > /tmp/nexo-tenant-sites.json
 <?php
 $tenants = json_decode(file_get_contents('/tenants/registry.json'), true, 512, JSON_THROW_ON_ERROR)['tenants'];
 $sites = [];
-$addSite = static function ($name, $url, $groups, $redirect, $icon) use (&$sites) {
-    $id = count($sites) + 1;
+$nextId = 1;
+$addSite = static function ($name, $url, $groups, $redirect, $icon) use (&$sites, &$nextId) {
+    // El id 6 esta reservado para el espacio de trabajo: la pagina de inicio
+    // (core defaultpage) y la regla de Nginx que oculta esa entrada apuntan a
+    // /apps/external/6. Sin esta reserva, al reescribir el menu el id 6 caia en
+    // una empresa y la portada abria su videoconferencia.
+    if ($nextId === 6) {
+        $nextId = 7;
+    }
+    $id = $nextId++;
     $sites[$id] = [
         'id' => $id, 'name' => $name, 'url' => $url, 'lang' => '', 'type' => 'link',
         'device' => '', 'icon' => $icon, 'groups' => $groups, 'redirect' => $redirect,
@@ -93,17 +101,28 @@ foreach ($tenants as $tenant) {
         'chat' => ['Chat', "/$name/element/"],
     ] as $service => [$label, $path]) {
         if (in_array($service, $tenant['services'] ?? [], true)) {
-            $addSite($label . ' · ' . strtoupper($name), $path, ["$name-servicio-$service"], false, "nexo-$service.svg");
+            // redirect=true: el href del menu es la URL real de la empresa (no
+            // la pagina envoltorio de External Sites). Asi el shell reconoce la
+            // aplicacion por su ruta y la abre en una pestana propia.
+            $addSite($label . ' · ' . strtoupper($name), $path, ["$name-servicio-$service"], true, "nexo-$service-v2.svg");
         }
     }
     if (!array_key_exists('ai_provider', $tenant) || $tenant['ai_provider'] !== null) {
         $addSite('Asistente IA · ' . $tenant['display_name'], '/airi/?tenant=' . rawurlencode($name),
-            ["$name-servicio-asistente-ia", "$name-administradores"], false, 'nexo-asistente.svg');
+            ["$name-servicio-asistente-ia", "$name-administradores"], true, 'nexo-asistente-v2.svg');
     }
 }
+$sites[6] = [
+    'id' => 6, 'name' => 'Espacio de trabajo', 'url' => '/docs/workspace/',
+    'lang' => '', 'type' => 'link', 'device' => '', 'icon' => 'external.svg',
+    'groups' => [], 'redirect' => false,
+];
+ksort($sites);
 echo json_encode((object) $sites, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 PHP
-# Iconos del menu: se copian al almacenamiento de External Sites (blanco y variante -dark para tema claro).
+# Iconos del menu: se copian al almacenamiento de External Sites (blanco y
+# variante -dark para tema claro). La version va en el nombre para invalidar
+# el globo que External Sites cachea 24 h cuando falta el archivo.
 if ! ls /nexo-icons/nexo-*.svg >/dev/null 2>&1; then
     echo "ERROR: /nexo-icons esta vacio. Revisa el bind mount ./nextcloud/external-icons" >&2
     exit 1
@@ -112,23 +131,79 @@ cat > /tmp/nexo-icons.php <<'PHP'
 <?php
 define('OC_CONSOLE', 1);
 require_once '/var/www/html/lib/base.php';
-$appData = \OCP\Server::get(\OCP\Files\IAppDataFactory::class)->get('external');
+$source = '/nexo-icons';
+$version = 'v2';
+// La clase correcta vive en OCP\Files\AppData; OCP\Files\IAppDataFactory no
+// existe y hacia que el script fallara sin copiar ni un solo icono.
+$appData = \OCP\Server::get(\OCP\Files\AppData\IAppDataFactory::class)->get('external');
 try {
     $folder = $appData->getFolder('icons');
 } catch (\OCP\Files\NotFoundException $e) {
     $folder = $appData->newFolder('icons');
 }
-foreach (glob('/nexo-icons/nexo-*.svg') as $file) {
-    $name = basename($file);
+$files = glob($source . '/nexo-*.svg');
+if (!$files) {
+    fwrite(STDERR, "ERROR: no hay iconos en $source\n");
+    exit(1);
+}
+$errors = [];
+foreach ($files as $file) {
+    $base = basename($file);
+    $dark = str_ends_with($base, '-dark.svg');
+    $stem = $dark ? substr($base, 0, -strlen('-dark.svg')) : substr($base, 0, -strlen('.svg'));
+    $name = $stem . '-' . $version . ($dark ? '-dark' : '') . '.svg';
     $content = file_get_contents($file);
+    if ($content === false) {
+        $errors[] = "no se pudo leer $file";
+        continue;
+    }
     try {
         $folder->getFile($name)->putContent($content);
     } catch (\OCP\Files\NotFoundException $e) {
         $folder->newFile($name)->putContent($content);
     }
+    try {
+        $stored = $folder->getFile($name);
+        if ($stored->getSize() !== strlen($content)) {
+            $errors[] = "$name quedo con " . $stored->getSize() . " bytes (esperado " . strlen($content) . ")";
+        } else {
+            echo "icono $name (" . $stored->getSize() . " bytes)\n";
+        }
+    } catch (\Throwable $e) {
+        $errors[] = "no se pudo verificar $name: " . $e->getMessage();
+    }
 }
+if ($errors) {
+    fwrite(STDERR, "ERROR: " . implode('; ', $errors) . "\n");
+    exit(1);
+}
+echo "Iconos versionados copiados y verificados en External Sites.\n";
 PHP
 chmod 644 /tmp/nexo-icons.php
-su -s /bin/sh www-data -c 'php /tmp/nexo-icons.php'
+if ! su -s /bin/sh www-data -c 'php /tmp/nexo-icons.php'; then
+    echo "ERROR: no se pudieron copiar los iconos a External Sites." >&2
+    exit 1
+fi
+rm -f /tmp/nexo-icons.php
+# Comprobacion fisica del appdata: si el archivo no existe, External Sites
+# devuelve el globo generico sin avisar.
+DATA_DIR="$(occ config:system:get datadirectory)"
+INSTANCE_ID="$(occ config:system:get instanceid)"
+ICON_DIR="$DATA_DIR/appdata_$INSTANCE_ID/external/icons"
+for src in /nexo-icons/nexo-*.svg; do
+    base=$(basename "$src")
+    case "$base" in
+        *-dark.svg) name=$(echo "$base" | sed 's/-dark\.svg$//')-v2-dark.svg ;;
+        *) name=$(echo "$base" | sed 's/\.svg$//')-v2.svg ;;
+    esac
+    if [ ! -s "$ICON_DIR/$name" ]; then
+        echo "ERROR: falta el icono fisico $ICON_DIR/$name" >&2
+        exit 1
+    fi
+done
+echo "Iconos del menu presentes en $ICON_DIR."
 occ config:app:set external sites --value="$(cat /tmp/nexo-tenant-sites.json)"
-occ config:app:set external max_site --value="$(php -r 'echo count(json_decode(file_get_contents("/tmp/nexo-tenant-sites.json"), true, 512, JSON_THROW_ON_ERROR));')"
+occ config:app:set external max_site --value="$(php -r 'echo max(array_keys(json_decode(file_get_contents("/tmp/nexo-tenant-sites.json"), true, 512, JSON_THROW_ON_ERROR)));')"
+# La portada sigue siendo el espacio de trabajo (id 6, oculto del menu por
+# Nginx). Se fija aqui para que reescribir las entradas de empresa no la mueva.
+occ config:app:set core defaultpage --value="/apps/external/6"

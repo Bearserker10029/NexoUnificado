@@ -1,0 +1,7 @@
+.git
+.gitignore
+*.exe
+*.test
+data/
+tests/
+README.md

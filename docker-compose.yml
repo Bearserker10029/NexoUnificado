@@ -25,6 +25,7 @@ volumes:
   nextcloud_data:
   clamav_signatures:
   pocket_tts_models:
+  workspace_data:
 
 services:
   certs:
@@ -108,7 +109,7 @@ services:
       keycloak:
         condition: service_started
     healthcheck:
-      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/healthz', timeout=3)" ]
+      test: [ "CMD", "/app/voip-gateway", "--healthcheck" ]
       interval: 15s
       timeout: 5s
       retries: 10
@@ -139,6 +140,67 @@ services:
       - ./assistant/vrm-optimized/AvatarSample_B-Cgr_Y5fe.vrm:/app/stage/assets/AvatarSample_B-Cgr_Y5fe.vrm:ro
       - ./assistant/vrm-optimized/AvatarSample_A-BNRNjuVT.vrm:/app/stage/assets/AvatarSample_A-BNRNjuVT.vrm:ro
     security_opt: [ "no-new-privileges:true" ]
+    healthcheck:
+      test: [ "CMD", "/app/assistant", "--healthcheck" ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [ srv ]
+
+  # ---- H15 · Nexo Workspace (shell de pestañas y vista dividida) ----
+  # Servicio independiente en Go. No duplica el login: deduce la identidad
+  # de las cookies que ya existen en el navegador (nexo_voip / nexo_assistant)
+  # o de la sesion de Nextcloud por OCS. Las aplicaciones se incrustan en
+  # iframes del mismo origen HTTPS (/workspace/), de modo que comparten la
+  # sesion de Keycloak/Nextcloud sin CORS ni cookies de terceros.
+  nexo-workspace:
+    image: ghcr.io/bearserker10029/nexo-workspace:latest
+    build: ./nexo-workspace
+    container_name: nexo-workspace
+    restart: unless-stopped
+    environment:
+      NEXO_URL: https://${NEXO_HOST:-localhost}:8443
+      # Bajo /docs/ la cookie de sesion de Nextcloud llega al shell sin
+      # ampliar su Path. /workspace/ conserva una redireccion compatible.
+      NEXO_WORKSPACE_BASE_PATH: /docs/workspace/
+      NEXO_WORKSPACE_DATA: /data
+      NEXO_WORKSPACE_APPS: /config/apps.json
+      NEXO_WORKSPACE_LOGIN_URL: /voip-sso/entrar
+      NEXO_WORKSPACE_MAX_TABS: "24"
+      # Misma clave que usa el gateway de telefonia para firmar su cookie de
+      # sesion: permite reconocer la identidad sin pedir un login nuevo.
+      VOIP_SESSION_SECRET: ${VOIP_SESSION_SECRET:?Define VOIP_SESSION_SECRET en .env}
+      # Opcional: permite reconocer la sesion de AIRI (nexo_assistant).
+      AI_SESSION_SECRET: ${AI_SESSION_SECRET:-}
+      # Consulta de identidad en Nextcloud (OCS), solo por la red interna.
+      NEXTCLOUD_INTERNAL_URL: http://nextcloud
+      NEXTCLOUD_HOST: ${NEXO_HOST:-localhost}
+      # Multiempresa: registro de empresas para deducir la de cada usuario.
+      NEXO_WORKSPACE_TENANTS: /tenants/registry.json
+    volumes:
+      - workspace_data:/data
+      - ./nexo-workspace/apps.json:/config/apps.json:ro
+      - ./tenants:/tenants:ro
+    security_opt: [ "no-new-privileges:true" ]
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: [ "CMD", "/app/nexo-workspace", "--healthcheck" ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    depends_on:
+      keycloak:
+        condition: service_started
+      nextcloud:
+        condition: service_started
+      voip-gateway:
+        condition: service_healthy
+      assistant:
+        condition: service_started
     networks: [ srv ]
 
   pocket-tts:
@@ -219,8 +281,15 @@ services:
         # Connection refused) hasta que algo lo reinicie. restart:true hace
         # que Compose reinicie el proxy automaticamente cuando eso pasa.
         restart: true
+      nexo-workspace:
+        condition: service_healthy
+        # Mismo motivo que voip-gateway: tras recrear el contenedor, nginx
+        # puede quedarse con la IP anterior.
+        restart: true
       keycloak:
         condition: service_started
+      keycloak-totp-init:
+        condition: service_completed_successfully
       nextcloud:
         condition: service_started
       element:
@@ -495,6 +564,23 @@ services:
     security_opt: [ "no-new-privileges:true" ]
     networks: [ srv ]
 
+  # Activa el enrolamiento TOTP en los realms ya persistidos. Las plantillas
+  # también incluyen la política para realms que se creen en futuros despliegues.
+  keycloak-totp-init:
+    image: quay.io/keycloak/keycloak:26.8.2
+    container_name: nexo-keycloak-totp-init
+    restart: "no"
+    depends_on:
+      keycloak:
+        condition: service_started
+    environment:
+      KC_ADMIN_USER: ${KC_ADMIN_USER:-nexo_admin}
+      KC_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?Define KC_ADMIN_PASSWORD en el archivo .env}
+    volumes:
+      - ./scripts/configurar-totp-keycloak.sh:/configurar-totp-keycloak.sh:ro
+    entrypoint: [ "/bin/sh", "/configurar-totp-keycloak.sh" ]
+    networks: [ srv ]
+
   nextcloud-db:
     image: mariadb:11.4
     container_name: nexo-nextcloud-db
@@ -542,6 +628,7 @@ services:
     volumes:
       - nextcloud_data:/var/www/html
       - ./nextcloud/apps/nexo_sync:/var/www/html/custom_apps/nexo_sync:ro
+      - ./nextcloud/apps/nexo_workspace:/var/www/html/custom_apps/nexo_workspace:ro
     security_opt: [ "no-new-privileges:true" ]
     healthcheck:
       test: [ "CMD-SHELL", "curl -sf http://127.0.0.1/status.php | grep -q installed" ]
@@ -587,6 +674,8 @@ services:
     volumes:
       - nextcloud_data:/var/www/html
       - ./nextcloud/poblar-menu-entrypoint.sh:/poblar-menu-entrypoint.sh:ro
+      - ./nextcloud/external-icons:/nexo-icons:ro
+      - ./nextcloud/apps/nexo_workspace:/var/www/html/custom_apps/nexo_workspace:ro
     entrypoint: [ "/bin/sh", "/poblar-menu-entrypoint.sh" ]
     networks: [ srv ]
 

@@ -14,15 +14,28 @@ COPY airi/configure.mjs /tmp/configure.mjs
 RUN --mount=type=cache,target=/airi/.cache node /tmp/configure.mjs \
     && TARGET_HUGGINGFACE_SPACE=true VITE_APP_TARGET_HUGGINGFACE_SPACE=true NODE_OPTIONS=--max-old-space-size=6144 pnpm -F @proj-airi/stage-web run build --base=/airi/stage/
 
-FROM python:3.12-slim
+FROM golang:1.27.4-alpine AS backend
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY *.go ./
+COPY web/templates ./web/templates
+COPY web/assets ./web/assets
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/assistant .
+
+FROM alpine:3.23
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates poppler-utils \
+    && addgroup -g 10001 -S nexo \
+    && adduser -u 10001 -S -G nexo -H -s /sbin/nologin nexo \
+    && mkdir -p /data \
+    && chown 10001:10001 /data
 WORKDIR /app
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py providers.py nextcloud.py ./
-COPY web ./web
+COPY --from=backend /out/assistant /app/assistant
 COPY --from=airi /airi/apps/stage-web/dist ./stage
 COPY --from=airi /airi/LICENSE ./stage/AIRI-LICENSE.txt
-RUN mkdir -p /data && chown 10001:10001 /data
 USER 10001:10001
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--threads", "8", "--timeout", "150", "app:app"]
+EXPOSE 8000
+CMD ["/app/assistant"]

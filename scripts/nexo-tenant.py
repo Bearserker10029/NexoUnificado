@@ -236,8 +236,14 @@ def render_keycloak(tenant: dict) -> None:
             "webOrigins": ["${NEXO_URL}"], "attributes": {"post.logout.redirect.uris": "+"}
         })
     realm = {"realm": f"nexo-{name}", "enabled": True, "displayName": tenant["display_name"],
+             "ssoSessionIdleTimeout": 28800, "ssoSessionMaxLifespan": 86400,
              "sslRequired": "external", "registrationAllowed": False, "loginWithEmailAllowed": True,
-             "loginTheme": "nexo", "groups": groups, "clients": clients}
+             "loginTheme": "nexo", "otpPolicyType": "totp", "otpPolicyAlgorithm": "HmacSHA1",
+             "otpPolicyDigits": 6, "otpPolicyPeriod": 30,
+             "requiredActions": [{"alias": "CONFIGURE_TOTP", "name": "Configure OTP",
+                                  "providerId": "CONFIGURE_TOTP", "enabled": True,
+                                  "defaultAction": True, "priority": 10, "config": {}}],
+             "groups": groups, "clients": clients}
     (target / "realm.json.template").write_text(json.dumps(realm, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -496,6 +502,7 @@ services:
     volumes:
       - nextcloud_data:/var/www/html
       - ./nextcloud/apps/nexo_sync:/var/www/html/custom_apps/nexo_sync:ro
+      - ./nextcloud/apps/nexo_workspace:/var/www/html/custom_apps/nexo_workspace:ro
       - ./tenants/registry.json:/tenants/registry.json:ro
       - ./nextcloud/tenants-oidc-setup.sh:/tenants-oidc-setup.sh:ro
       - ./nextcloud/external-icons:/nexo-icons:ro

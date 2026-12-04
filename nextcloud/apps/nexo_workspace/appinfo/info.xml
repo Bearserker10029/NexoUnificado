@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+    <id>nexo_workspace</id>
+    <name>Nexo · Workspace embebido</name>
+    <summary>Sirve las aplicaciones nativas sin la cabecera de Nextcloud cuando se cargan dentro de Nexo Workspace</summary>
+    <description>Middleware global que cambia el layout de las aplicaciones nativas a un layout base cuando la petición viene de un iframe del espacio de trabajo. No modifica el contenido, los estilos ni los scripts de las aplicaciones; solo evita que se genere y cargue la cabecera de Nextcloud dentro de cada iframe.</description>
+    <version>1.0.0</version>
+    <licence>agpl</licence>
+    <author>Nexo Unificado</author>
+    <namespace>NexoWorkspace</namespace>
+    <category>organization</category>
+    <dependencies>
+        <nextcloud min-version="30" max-version="40"/>
+    </dependencies>
+</info>

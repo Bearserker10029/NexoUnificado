@@ -97,6 +97,8 @@ mismo esquema, IP y puerto:
 | `/jitsi/` | Videoconferencia Jitsi | Sin cuenta adicional |
 | `/voip/` | Telefonía WebRTC | Keycloak; extensión SIP automática |
 | `/airi/` | [Asistente IA con chat y voz en español](evidencias/asistente-ia/README.md) | Keycloak; habilitación por empresa |
+| `/docs/apps/external/6` | [Nexo Workspace](docs/nexo-workspace.md), página inicial dentro de Nextcloud: pestañas y pantalla dividida | La sesión ya iniciada de Nextcloud o Keycloak |
+| `/docs/workspace/` | Nexo Workspace en pantalla completa (sin el topbar de Nextcloud) | La sesión ya iniciada de Nextcloud o Keycloak |
 | `/grafana/` | Monitoreo | Administrador de Grafana |
 | `/keycloak/admin/` | Consola de identidad (proveedor) | Administrador de Keycloak |
 | `/docs/admin-login` | Acceso local de administración de Nextcloud | `NC_ADMIN_USER` |
@@ -129,7 +131,9 @@ Keycloak. El administrador de empresa escribe un nombre corto en **Cuentas** (po
 ejemplo, `kent`) y Nextcloud antepone el identificador de la empresa (`acme.kent`).
 La clave inicial se replica a Keycloak como temporal y debe cambiarse en el primer
 acceso. Para iniciar sesión, se usa el identificador de la cuenta, no el nombre
-mostrado ni el correo del administrador que creó al usuario.
+mostrado ni el correo del administrador que creó al usuario. En el primer acceso,
+Keycloak solicita registrar TOTP con una aplicación autenticadora y usar el código
+de seis dígitos.
 
 Los usuarios del modo tradicional (realm **nexo**) se crean desde la consola de
 Keycloak, no desde `.env`, Nextcloud ni Matrix:
@@ -183,6 +187,36 @@ docker exec nexo-asterisk asterisk -rx "pjsip show contacts"
 docker exec nexo-asterisk asterisk -rx "dialplan show internal"
 ```
 
+## Nexo Workspace (pestañas y pantalla dividida)
+
+`nexo-workspace` es un servicio propio en Go (sin dependencias de runtime) que
+sirve un shell con pestañas persistentes y vista dividida. Dentro de Nextcloud
+se abre en `/docs/apps/external/6`: el topbar de Nextcloud queda arriba y
+debajo aparecen solo la barra de pestañas y el contenido de la aplicación
+activa (la topbar propia de Workspace y la cabecera interna de cada app de
+Nextcloud se ocultan). El menú de aplicaciones de Nextcloud abre o reutiliza
+una pestaña de Workspace en lugar de navegar; la entrada «Espacio de trabajo»
+no aparece en la rejilla. Cuando no hay pestañas se muestra el Dashboard de
+Nextcloud como vista de inicio. Es la página inicial (`core defaultpage`);
+`/docs/apps/dashboard/` redirige a ella. La ruta `/docs/workspace/` permite
+abrirlo en pantalla completa, con su propio lanzador y sin el topbar de
+Nextcloud (`/workspace/` mantiene la compatibilidad).
+
+No duplica el acceso: deduce la identidad de las cookies que ya existen
+(Keycloak/Nextcloud) y, si no hay sesión, redirige a `/voip-sso/entrar`.
+
+Cada aplicación se incrusta en un `iframe` **del mismo origen HTTPS**, por lo
+que conserva la sesión y no hay CORS ni cookies de terceros. Los `iframe` no
+se destruyen al cambiar de pestaña: la aplicación mantiene su estado y su
+scroll. La barra de pestañas está siempre visible y los botones de dividir y
+orientación viven en ella. Al entrar se restaura una sola vista; el split solo
+se activa manualmente.
+
+El catálogo de aplicaciones se edita en `nexo-workspace/apps.json`; el estado
+de las pestañas se guarda por usuario en el volumen `workspace_data`
+(`/data/workspace-state.json`). Despliegue, seguridad y procedimiento de
+reversión: [docs/nexo-workspace.md](docs/nexo-workspace.md).
+
 ## Modo multiempresa (H10)
 
 `docker-compose.override.yml` incorpora automáticamente ACME (`1xxx`) y BETA
@@ -222,6 +256,8 @@ Otros documentos técnicos:
 
 - [docs/h13-opnsense.md](docs/h13-opnsense.md): segmentación con OPNsense (avance
   parcial; la VM no está desplegada).
+- [docs/migracion-go.md](docs/migracion-go.md): migración de `voip-gateway` y
+  `assistant` a Go (contrato HTTP, métricas, diferencias, seguridad y reversión).
 - [docs/h15-trivy.md](docs/h15-trivy.md): escaneo de vulnerabilidades antes y después.
 - [docs/nginx-cache.md](docs/nginx-cache.md): caché de estáticos en Nginx.
 - [docs/informe/](docs/informe/README.md): informe consolidado del proyecto.

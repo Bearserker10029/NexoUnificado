@@ -5,7 +5,7 @@
   "brand": "Nexo Unificado",
   "disable_guests": true,
   "disable_custom_urls": true,
-  "force_verification": true,
+  "force_verification": false,
   "sso_redirect_options": { "immediate": true },
   "show_labs_settings": false
 }

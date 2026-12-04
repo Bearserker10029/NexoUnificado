@@ -2,6 +2,8 @@
   "realm": "nexo",
   "enabled": true,
   "displayName": "Nexo Unificado",
+  "ssoSessionIdleTimeout": 28800,
+  "ssoSessionMaxLifespan": 86400,
   "sslRequired": "external",
   "registrationAllowed": false,
   "loginWithEmailAllowed": true,
@@ -10,7 +12,20 @@
   "otpPolicyAlgorithm": "HmacSHA1",
   "otpPolicyDigits": 6,
   "otpPolicyPeriod": 30,
-  "requiredCredentials": ["password"],
+  "requiredActions": [
+    {
+      "alias": "CONFIGURE_TOTP",
+      "name": "Configure OTP",
+      "providerId": "CONFIGURE_TOTP",
+      "enabled": true,
+      "defaultAction": true,
+      "priority": 10,
+      "config": {}
+    }
+  ],
+  "requiredCredentials": [
+    "password"
+  ],
   "clients": [
     {
       "clientId": "nextcloud",
@@ -21,8 +36,12 @@
       "secret": "${KC_NEXTCLOUD_CLIENT_SECRET}",
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
-      "redirectUris": ["${NEXO_URL}/docs/apps/user_oidc/code*"],
-      "webOrigins": ["${NEXO_URL}"],
+      "redirectUris": [
+        "${NEXO_URL}/docs/apps/user_oidc/code*"
+      ],
+      "webOrigins": [
+        "${NEXO_URL}"
+      ],
       "rootUrl": "${NEXO_URL}",
       "baseUrl": "/docs/",
       "attributes": {
@@ -38,8 +57,12 @@
       "secret": "${KC_SYNAPSE_CLIENT_SECRET}",
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
-      "redirectUris": ["${NEXO_URL}/_synapse/client/oidc/callback"],
-      "webOrigins": ["${NEXO_URL}"],
+      "redirectUris": [
+        "${NEXO_URL}/_synapse/client/oidc/callback"
+      ],
+      "webOrigins": [
+        "${NEXO_URL}"
+      ],
       "attributes": {
         "post.logout.redirect.uris": "+"
       }
@@ -53,8 +76,12 @@
       "secret": "${KC_VOIP_CLIENT_SECRET}",
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
-      "redirectUris": ["${NEXO_URL}/voip-sso/callback"],
-      "webOrigins": ["${NEXO_URL}"],
+      "redirectUris": [
+        "${NEXO_URL}/voip-sso/callback"
+      ],
+      "webOrigins": [
+        "${NEXO_URL}"
+      ],
       "rootUrl": "${NEXO_URL}/voip/",
       "baseUrl": "/voip/",
       "attributes": {

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Volver a Nextcloud</title>
+</head>
+<body>
+    <main>
+        <h1>No se pudo completar el inicio de sesión</h1>
+        <p>Abre la aplicación desde Nextcloud para iniciar un intento nuevo.</p>
+        {{ if .RetryURL }}<p><a href="{{ .RetryURL }}">Reintentar inicio de sesión</a></p>{{ end }}
+        <p><a href="/docs/" target="_top">Volver a Nextcloud</a></p>
+    </main>
+</body>
+</html>

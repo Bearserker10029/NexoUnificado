@@ -1,0 +1,122 @@
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKSPACE = ROOT / "nexo-workspace"
+NC_APP = ROOT / "nextcloud/apps/nexo_workspace"
+MENU_SCRIPTS = (
+    ROOT / "nextcloud/poblar-menu-entrypoint.sh",
+    ROOT / "nextcloud/poblar-menu.sh",
+    ROOT / "nextcloud/tenants-oidc-setup.sh",
+)
+
+
+class IconosDelMenuTest(unittest.TestCase):
+    def test_los_scripts_usan_la_clase_correcta_de_appdata(self):
+        for script in MENU_SCRIPTS:
+            texto = script.read_text(encoding="utf-8")
+            self.assertIn("\\OCP\\Files\\AppData\\IAppDataFactory::class", texto, script.name)
+            # La clase antigua no existe: hacia que el script terminara sin
+            # copiar ningun icono y el menu mostrara el globo generico.
+            self.assertNotIn("\\OCP\\Files\\IAppDataFactory::class", texto, script.name)
+
+    def test_los_iconos_se_copian_con_version_y_se_verifican(self):
+        for script in MENU_SCRIPTS:
+            texto = script.read_text(encoding="utf-8")
+            self.assertIn("'v2'", texto, script.name)
+            self.assertIn("-v2.svg", texto, script.name)
+            self.assertIn("-v2-dark.svg", texto, script.name)
+            # Verificacion fisica: External Sites sustituye en silencio un
+            # icono ausente por external.svg (el globo generico).
+            self.assertIn("falta el icono fisico", texto, script.name)
+
+    def test_el_menu_usa_los_iconos_versionados(self):
+        for script in (MENU_SCRIPTS[0], MENU_SCRIPTS[1]):
+            texto = script.read_text(encoding="utf-8")
+            self.assertIn("nexo-telefonia-v2.svg", texto, script.name)
+            self.assertIn("nexo-videoconferencia-v2.svg", texto, script.name)
+            self.assertIn("nexo-chat-v2.svg", texto, script.name)
+            self.assertIn("nexo-asistente-v2.svg", texto, script.name)
+        # El menu por empresa construye el nombre a partir del servicio.
+        setup = MENU_SCRIPTS[2].read_text(encoding="utf-8")
+        self.assertIn('"nexo-$service-v2.svg"', setup)
+        self.assertIn("'nexo-asistente-v2.svg'", setup)
+
+
+class AppDeLayoutEmbebidoTest(unittest.TestCase):
+    def test_la_app_registra_un_middleware_global(self):
+        application = (NC_APP / "lib/AppInfo/Application.php").read_text(encoding="utf-8")
+        self.assertIn("registerMiddleware(EmbeddedLayoutMiddleware::class, true)", application)
+        info = (NC_APP / "appinfo/info.xml").read_text(encoding="utf-8")
+        self.assertIn("<id>nexo_workspace</id>", info)
+
+    def test_el_middleware_cambia_el_layout_en_origen(self):
+        middleware = (NC_APP / "lib/Middleware/EmbeddedLayoutMiddleware.php").read_text(encoding="utf-8")
+        # La cabecera se retira en beforeOutput, sobre el HTML ya renderizado
+        # (nonce de la CSP, estados iniciales y scripts completos): cambiar a
+        # RENDER_AS_BASE deja las apps rotas (Files y Dashboard no arrancan).
+        self.assertIn("function beforeOutput", middleware)
+        self.assertIn("preg_replace", middleware)
+        self.assertIn("Sec-Fetch-Dest", middleware)
+        # El layout user reserva el alto del topbar para posicionar el
+        # contenido: sin anularlo queda un hueco azul sobre la app.
+        self.assertIn("--header-height:0px", middleware)
+        # Nextcloud Office se publica en /apps/office/ con id interno
+        # richdocuments: sin estas entradas la cabecera volveria a pintarse.
+        self.assertIn("'office' => true", middleware)
+        self.assertIn("'richdocuments' => true", middleware)
+        # La app propia de administracion de empresa (sectores y usuarios)
+        # tambien se abre en una pestana del shell.
+        self.assertIn("'nexo_sync' => true", middleware)
+        # No se sustituye la respuesta: el TemplateResponse llega entero al
+        # Dispatcher (nonce y cabeceras finales de Nextcloud intactos).
+        self.assertNotIn("renderAs(", middleware)
+        self.assertNotIn("createElement", middleware)
+
+    def test_la_app_se_monta_en_nextcloud_y_en_el_menu_init(self):
+        compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+        self.assertIn(
+            "./nextcloud/apps/nexo_workspace:/var/www/html/custom_apps/nexo_workspace:ro",
+            compose,
+        )
+        entrypoint = (ROOT / "nextcloud/poblar-menu-entrypoint.sh").read_text(encoding="utf-8")
+        self.assertIn("occ app:enable nexo_workspace", entrypoint)
+
+
+class IframesEstablesTest(unittest.TestCase):
+    def test_los_iframes_no_se_reinscriben_en_el_dom(self):
+        script = (WORKSPACE / "static/app.js").read_text(encoding="utf-8")
+        self.assertNotIn("placeFrames", script)
+        self.assertNotIn("container.appendChild(frame)", script)
+        self.assertEqual(script.count("el.frames.appendChild(frame)"), 1)
+        self.assertIn("frame.style.left", script)
+        self.assertIn("frame.style.width", script)
+
+    def test_la_capa_de_frames_es_estable_en_el_shell(self):
+        shell = (WORKSPACE / "templates/shell.html").read_text(encoding="utf-8")
+        css = (WORKSPACE / "static/app.css").read_text(encoding="utf-8")
+        self.assertIn('id="frames"', shell)
+        self.assertEqual(shell.count('class="app-frame"'), 0)
+        self.assertIn(".frames {", css)
+        self.assertIn("position: absolute;", css)
+
+
+class AiriPorEmpresaTest(unittest.TestCase):
+    def test_el_catalogo_pide_el_realm_de_la_empresa(self):
+        catalogo = (WORKSPACE / "apps.json").read_text(encoding="utf-8")
+        self.assertIn('"url": "/airi/?tenant={tenant}"', catalogo)
+        codigo = (WORKSPACE / "apps.go").read_text(encoding="utf-8")
+        self.assertIn("url.QueryEscape(tenant)", codigo)
+
+    def test_el_menu_por_empresa_apunta_a_airi_con_tenant(self):
+        setup = (ROOT / "nextcloud/tenants-oidc-setup.sh").read_text(encoding="utf-8")
+        self.assertIn("'/airi/?tenant=' . rawurlencode($name)", setup)
+        # El id 6 queda reservado para el espacio de trabajo: es la pagina de
+        # inicio y la entrada que Nginx oculta del menu.
+        self.assertIn("$sites[6] = [", setup)
+        self.assertIn("'Espacio de trabajo'", setup)
+        self.assertIn('occ config:app:set core defaultpage --value="/apps/external/6"', setup)
+
+
+if __name__ == "__main__":
+    unittest.main()

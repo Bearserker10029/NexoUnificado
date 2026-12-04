@@ -17,7 +17,6 @@ use OCP\Collaboration\AutoComplete\AutoCompleteFilterEvent;
 use OCP\Group\Events\UserAddedEvent;
 use OCP\Group\Events\UserRemovedEvent;
 use OCP\IGroupManager;
-use OCP\AppFramework\Services\IInitialState;
 use OCP\INavigationManager;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
@@ -55,7 +54,12 @@ class Application extends App implements IBootstrap {
         if ($user !== null && ($tenant = self::tenantOf($server->get(IGroupManager::class), $user)) !== null) {
             // La vista estándar de Cuentas no permite modificar el UID en el evento de alta.
             // El script solo actúa en el formulario de creación para anteponer el tenant.
-            $server->get(IInitialState::class)->provideInitialState('accountTenant', $tenant);
+            // IInitialState (servicio del AppFramework) ya no se resuelve desde el
+            // contenedor del servidor: boot() moría ahí y la entrada de navegación
+            // nunca llegaba a registrarse. El servicio de bajo nivel publica el
+            // mismo estado que lee account-prefix.js con OCP.InitialState.loadState.
+            $server->get(\OCP\IInitialStateService::class)
+                ->provideInitialState(self::APP_ID, 'accountTenant', $tenant);
             Util::addScript(self::APP_ID, 'account-prefix');
         }
         $server->get(INavigationManager::class)->add(function () use ($server) {

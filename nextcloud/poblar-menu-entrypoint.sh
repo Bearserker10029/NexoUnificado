@@ -32,6 +32,15 @@ done
 echo "Habilitando la app External Sites..."
 occ app:install external >/dev/null 2>&1 || occ app:enable external
 
+# App propia de Nextcloud que sirve el layout embebido (sin <header>) a las
+# aplicaciones que carga Nexo Workspace dentro de sus iframes. Es independiente
+# de nexo_sync: solo registra un middleware global.
+echo "Habilitando la app Nexo Workspace (layout embebido)..."
+if ! occ app:enable nexo_workspace >/dev/null 2>&1; then
+  echo "ERROR: no se pudo habilitar nexo_workspace. Revisa el montaje ./nextcloud/apps/nexo_workspace." >&2
+  exit 1
+fi
+
 # Nextcloud crea el iframe exterior; sin este allow, Chromium bloquea el
 # microfono aunque /voip/embed.html lo habilite en su propio iframe interior.
 EXTERNAL_FRAME="/var/www/html/custom_apps/external/templates/frame.php"
@@ -40,21 +49,114 @@ if [ -f "$EXTERNAL_FRAME" ] && ! grep -q 'allow="microphone; camera"' "$EXTERNAL
   echo "Permisos de microfono/camara habilitados en el iframe de External Sites."
 fi
 
+# Iconos propios del menu (Telefonia, Videoconferencia, Chat, Asistente IA).
+# Llegan por el bind mount ./nextcloud/external-icons:/nexo-icons:ro. External
+# Sites los sirve desde su appdata y usa automaticamente la variante -dark.
+# La version va en el nombre (nexo-chat-v2.svg) para que ningun navegador
+# conserve durante 24 h el globo generico cacheado con el nombre anterior.
+if [ -d /nexo-icons ] && ls /nexo-icons/nexo-*.svg >/dev/null 2>&1; then
+  cat > /tmp/nexo-icons.php <<'PHP'
+<?php
+define('OC_CONSOLE', 1);
+require_once '/var/www/html/lib/base.php';
+$source = '/nexo-icons';
+$version = 'v2';
+// La clase correcta vive en OCP\Files\AppData; OCP\Files\IAppDataFactory no
+// existe y hacia que el script fallara sin copiar ni un solo icono.
+$appData = \OCP\Server::get(\OCP\Files\AppData\IAppDataFactory::class)->get('external');
+try {
+    $folder = $appData->getFolder('icons');
+} catch (\OCP\Files\NotFoundException $e) {
+    $folder = $appData->newFolder('icons');
+}
+$files = glob($source . '/nexo-*.svg');
+if (!$files) {
+    fwrite(STDERR, "ERROR: no hay iconos en $source\n");
+    exit(1);
+}
+$errors = [];
+foreach ($files as $file) {
+    $base = basename($file);
+    $dark = str_ends_with($base, '-dark.svg');
+    $stem = $dark ? substr($base, 0, -strlen('-dark.svg')) : substr($base, 0, -strlen('.svg'));
+    $name = $stem . '-' . $version . ($dark ? '-dark' : '') . '.svg';
+    $content = file_get_contents($file);
+    if ($content === false) {
+        $errors[] = "no se pudo leer $file";
+        continue;
+    }
+    try {
+        $folder->getFile($name)->putContent($content);
+    } catch (\OCP\Files\NotFoundException $e) {
+        $folder->newFile($name)->putContent($content);
+    }
+    try {
+        $stored = $folder->getFile($name);
+        if ($stored->getSize() !== strlen($content)) {
+            $errors[] = "$name quedo con " . $stored->getSize() . " bytes (esperado " . strlen($content) . ")";
+        } else {
+            echo "icono $name (" . $stored->getSize() . " bytes)\n";
+        }
+    } catch (\Throwable $e) {
+        $errors[] = "no se pudo verificar $name: " . $e->getMessage();
+    }
+}
+if ($errors) {
+    fwrite(STDERR, "ERROR: " . implode('; ', $errors) . "\n");
+    exit(1);
+}
+echo "Iconos versionados copiados y verificados en External Sites.\n";
+PHP
+  chmod 644 /tmp/nexo-icons.php
+  if ! su -s /bin/sh www-data -c 'php /tmp/nexo-icons.php'; then
+    echo "ERROR: no se pudieron copiar los iconos a External Sites." >&2
+    exit 1
+  fi
+  rm -f /tmp/nexo-icons.php
+  # External Sites sustituye en silencio cualquier icono ausente por
+  # external.svg, asi que se comprueba tambien el archivo fisico del appdata.
+  DATA_DIR="$(occ config:system:get datadirectory)"
+  INSTANCE_ID="$(occ config:system:get instanceid)"
+  ICON_DIR="$DATA_DIR/appdata_$INSTANCE_ID/external/icons"
+  for src in /nexo-icons/nexo-*.svg; do
+    base=$(basename "$src")
+    case "$base" in
+      *-dark.svg) name=$(echo "$base" | sed 's/-dark\.svg$//')-v2-dark.svg ;;
+      *) name=$(echo "$base" | sed 's/\.svg$//')-v2.svg ;;
+    esac
+    if [ ! -s "$ICON_DIR/$name" ]; then
+      echo "ERROR: falta el icono fisico $ICON_DIR/$name" >&2
+      exit 1
+    fi
+  done
+  echo "Iconos del menu presentes en $ICON_DIR."
+else
+  echo "ERROR: /nexo-icons sin iconos nexo-*.svg; External Sites mostraria el globo generico." >&2
+  exit 1
+fi
+
 SITES_JSON=$(cat <<'JSON'
 {
-  "1": {"id": 1, "name": "Telefonía", "url": "/voip/embed.html", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": [], "redirect": false},
-  "2": {"id": 2, "name": "Videoconferencia", "url": "/jitsi/", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": [], "redirect": false},
-  "3": {"id": 3, "name": "Chat", "url": "/element/", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": [], "redirect": false},
+  "1": {"id": 1, "name": "Telefonía", "url": "/voip/embed.html", "lang": "", "type": "link", "device": "", "icon": "nexo-telefonia-v2.svg", "groups": [], "redirect": false},
+  "2": {"id": 2, "name": "Videoconferencia", "url": "/jitsi/", "lang": "", "type": "link", "device": "", "icon": "nexo-videoconferencia-v2.svg", "groups": [], "redirect": false},
+  "3": {"id": 3, "name": "Chat", "url": "/element/", "lang": "", "type": "link", "device": "", "icon": "nexo-chat-v2.svg", "groups": [], "redirect": false},
   "4": {"id": 4, "name": "Monitoreo", "url": "/grafana/", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": ["admin"], "redirect": false},
-  "5": {"id": 5, "name": "Asistente IA", "url": "/airi/", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": [], "redirect": true}
+  "5": {"id": 5, "name": "Asistente IA", "url": "/airi/", "lang": "", "type": "link", "device": "", "icon": "nexo-asistente-v2.svg", "groups": [], "redirect": true},
+  "6": {"id": 6, "name": "Espacio de trabajo", "url": "/docs/workspace/", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": [], "redirect": false}
 }
 JSON
 )
 
-echo "Escribiendo las 5 entradas en la appconfig de External Sites..."
+echo "Escribiendo las 6 entradas en la appconfig de External Sites..."
 occ config:app:set external sites --value="$SITES_JSON"
-occ config:app:set external max_site --value=5
+occ config:app:set external max_site --value=6
 
-echo "Menu unificado poblado (Telefonía, Videoconferencia, Chat, Monitoreo, Asistente IA)."
+# Pagina inicial: External Sites muestra el shell dentro de Nextcloud (su
+# topbar queda arriba) en /docs/apps/external/6. defaultpage tiene prioridad
+# sobre defaultapp y sobre preferencias personales, asi que el espacio de
+# trabajo aparece al entrar y despues del login OIDC.
+occ config:app:set core defaultpage --value="/apps/external/6"
+
+echo "Menu unificado poblado (Telefonía, Videoconferencia, Chat, Monitoreo, Asistente IA, Espacio de trabajo)."
 echo "Monitoreo queda restringido al grupo 'admin'. Para reasignar grupos sin"
 echo "reiniciar nada, usa ./nextcloud/poblar-menu.sh desde el host."

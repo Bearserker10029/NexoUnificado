@@ -33,6 +33,106 @@ occ() {
 echo "Habilitando la app External Sites en $CONTENEDOR..."
 occ app:install external >/dev/null 2>&1 || occ app:enable external
 
+# App propia de Nextcloud que sirve el layout embebido (sin <header>) a las
+# aplicaciones que carga Nexo Workspace dentro de sus iframes.
+echo "Habilitando la app Nexo Workspace (layout embebido)..."
+if ! occ app:enable nexo_workspace >/dev/null 2>&1; then
+  echo "ERROR: no se pudo habilitar nexo_workspace. Revisa el montaje ./nextcloud/apps/nexo_workspace." >&2
+  exit 1
+fi
+
+# Iconos propios del menu (Telefonia, Videoconferencia, Chat, Asistente IA).
+# External Sites los sirve desde su appdata y usa automaticamente la variante
+# -dark en tema claro. Los SVG viven en nextcloud/external-icons. La version va
+# en el nombre (nexo-chat-v2.svg) para invalidar el globo cacheado 24 h.
+ICONS_DIR="$(cd "$(dirname "$0")" && pwd)/external-icons"
+if [ -d "$ICONS_DIR" ] && ls "$ICONS_DIR"/nexo-*.svg >/dev/null 2>&1; then
+  for icon in "$ICONS_DIR"/nexo-*.svg; do
+    docker cp "$icon" "$CONTENEDOR:/tmp/$(basename "$icon")" >/dev/null
+  done
+  cat > /tmp/nexo-icons.php <<'PHP'
+<?php
+define('OC_CONSOLE', 1);
+require_once '/var/www/html/lib/base.php';
+$source = '/tmp';
+$version = 'v2';
+// La clase correcta vive en OCP\Files\AppData; OCP\Files\IAppDataFactory no
+// existe y hacia que el script fallara sin copiar ni un solo icono.
+$appData = \OCP\Server::get(\OCP\Files\AppData\IAppDataFactory::class)->get('external');
+try {
+    $folder = $appData->getFolder('icons');
+} catch (\OCP\Files\NotFoundException $e) {
+    $folder = $appData->newFolder('icons');
+}
+$files = glob($source . '/nexo-*.svg');
+if (!$files) {
+    fwrite(STDERR, "ERROR: no hay iconos en $source\n");
+    exit(1);
+}
+$errors = [];
+foreach ($files as $file) {
+    $base = basename($file);
+    $dark = str_ends_with($base, '-dark.svg');
+    $stem = $dark ? substr($base, 0, -strlen('-dark.svg')) : substr($base, 0, -strlen('.svg'));
+    $name = $stem . '-' . $version . ($dark ? '-dark' : '') . '.svg';
+    $content = file_get_contents($file);
+    if ($content === false) {
+        $errors[] = "no se pudo leer $file";
+        continue;
+    }
+    try {
+        $folder->getFile($name)->putContent($content);
+    } catch (\OCP\Files\NotFoundException $e) {
+        $folder->newFile($name)->putContent($content);
+    }
+    try {
+        $stored = $folder->getFile($name);
+        if ($stored->getSize() !== strlen($content)) {
+            $errors[] = "$name quedo con " . $stored->getSize() . " bytes (esperado " . strlen($content) . ")";
+        } else {
+            echo "icono $name (" . $stored->getSize() . " bytes)\n";
+        }
+    } catch (\Throwable $e) {
+        $errors[] = "no se pudo verificar $name: " . $e->getMessage();
+    }
+}
+if ($errors) {
+    fwrite(STDERR, "ERROR: " . implode('; ', $errors) . "\n");
+    exit(1);
+}
+echo "Iconos versionados copiados y verificados en External Sites.\n";
+PHP
+  docker cp /tmp/nexo-icons.php "$CONTENEDOR:/tmp/nexo-icons.php" >/dev/null
+  if ! docker exec --user www-data "$CONTENEDOR" php /tmp/nexo-icons.php; then
+    docker exec "$CONTENEDOR" rm -f /tmp/nexo-icons.php /tmp/nexo-*.svg || true
+    rm -f /tmp/nexo-icons.php
+    echo "ERROR: no se pudieron copiar los iconos a External Sites." >&2
+    exit 1
+  fi
+  docker exec "$CONTENEDOR" rm -f /tmp/nexo-icons.php /tmp/nexo-*.svg
+  rm -f /tmp/nexo-icons.php
+  # External Sites sustituye en silencio cualquier icono ausente por
+  # external.svg, asi que se comprueba tambien el archivo fisico del appdata.
+  DATA_DIR="$(occ config:system:get datadirectory)"
+  INSTANCE_ID="$(occ config:system:get instanceid)"
+  ICON_DIR="$DATA_DIR/appdata_$INSTANCE_ID/external/icons"
+  for src in "$ICONS_DIR"/nexo-*.svg; do
+    base=$(basename "$src")
+    case "$base" in
+      *-dark.svg) name=$(echo "$base" | sed 's/-dark\.svg$//')-v2-dark.svg ;;
+      *) name=$(echo "$base" | sed 's/\.svg$//')-v2.svg ;;
+    esac
+    if ! docker exec "$CONTENEDOR" test -s "$ICON_DIR/$name"; then
+      echo "ERROR: falta el icono fisico $ICON_DIR/$name" >&2
+      exit 1
+    fi
+  done
+  echo "Iconos propios cargados y verificados en External Sites."
+else
+  echo "ERROR: no se encontraron iconos en $ICONS_DIR; External Sites mostraria el globo generico." >&2
+  exit 1
+fi
+
 # JSON que espera SitesManager::getSites(): objeto indexado por id (como
 # string), con name/url relativa/tipo "link"/icon/device "" (todos)/groups
 # vacio (visible para todos) y redirect=false (abre en iframe dentro de
@@ -41,11 +141,12 @@ occ app:install external >/dev/null 2>&1 || occ app:enable external
 # agregarla aqui solo duplicaba Nextcloud embebido dentro de si mismo.
 SITES_JSON=$(cat <<'JSON'
 {
-  "1": {"id": 1, "name": "Telefonía", "url": "/voip/embed.html", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": [], "redirect": false},
-  "2": {"id": 2, "name": "Videoconferencia", "url": "/jitsi/", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": [], "redirect": false},
-  "3": {"id": 3, "name": "Chat", "url": "/element/", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": [], "redirect": false},
+  "1": {"id": 1, "name": "Telefonía", "url": "/voip/embed.html", "lang": "", "type": "link", "device": "", "icon": "nexo-telefonia-v2.svg", "groups": [], "redirect": false},
+  "2": {"id": 2, "name": "Videoconferencia", "url": "/jitsi/", "lang": "", "type": "link", "device": "", "icon": "nexo-videoconferencia-v2.svg", "groups": [], "redirect": false},
+  "3": {"id": 3, "name": "Chat", "url": "/element/", "lang": "", "type": "link", "device": "", "icon": "nexo-chat-v2.svg", "groups": [], "redirect": false},
   "4": {"id": 4, "name": "Monitoreo", "url": "/grafana/", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": ["admin"], "redirect": false},
-  "5": {"id": 5, "name": "Asistente IA", "url": "/airi/", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": [], "redirect": true}
+  "5": {"id": 5, "name": "Asistente IA", "url": "/airi/", "lang": "", "type": "link", "device": "", "icon": "nexo-asistente-v2.svg", "groups": [], "redirect": true},
+  "6": {"id": 6, "name": "Espacio de trabajo", "url": "/docs/workspace/", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": [], "redirect": false}
 }
 JSON
 )
@@ -63,9 +164,15 @@ JSON
 # Si "groups" queda vacio, la entrada es visible para todas las personas
 # usuarias.
 
-echo "Escribiendo las 5 entradas en la appconfig de External Sites..."
+echo "Escribiendo las 6 entradas en la appconfig de External Sites..."
 occ config:app:set external sites --value="$SITES_JSON"
-occ config:app:set external max_site --value=5
+occ config:app:set external max_site --value=6
+
+# Nexo Workspace es la pagina inicial: External Sites la muestra dentro de
+# Nextcloud (con su barra superior) en /docs/apps/external/6. Al ser una
+# pagina predeterminada de core, se aplica tambien a usuarios con otra
+# preferencia guardada y despues del login OIDC.
+occ config:app:set core defaultpage --value="/apps/external/6"
 
 echo "Verificando que lo guardado sea JSON valido con la forma esperada..."
 occ config:app:get external sites | docker exec -i "$CONTENEDOR" php -r '

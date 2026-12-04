@@ -1,11 +1,16 @@
 # Excluir del contexto de build (no se usan en la imagen)
 **/__pycache__
 **/*.pyc
+*.exe
+*.test.exe
+*_test.go
+testdata/
 .git
 .gitignore
 .venv
 venv
 node_modules
+vrm-optimized
 *.md
 *.log
 .env

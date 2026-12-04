@@ -1,0 +1,76 @@
+{
+  "apps": [
+    {
+      "id": "files",
+      "title": "Archivos",
+      "url": "/docs/apps/files/",
+      "icon": "📁"
+    },
+    {
+      "id": "office",
+      "title": "Office (Collabora)",
+      "url": "/docs/apps/office/",
+      "icon": "📝"
+    },
+    {
+      "id": "photos",
+      "title": "Fotos",
+      "url": "/docs/apps/photos/",
+      "icon": "🖼️"
+    },
+    {
+      "id": "activity",
+      "title": "Actividad",
+      "url": "/docs/apps/activity/",
+      "icon": "🕒"
+    },
+    {
+      "id": "teams",
+      "title": "Equipos",
+      "url": "/docs/apps/circles/",
+      "icon": "👥",
+      "aliases": ["/docs/apps/circles/teams"]
+    },
+    {
+      "id": "sectores",
+      "title": "Sectores y usuarios",
+      "url": "/docs/apps/nexo_sync/",
+      "icon": "🏢"
+    },
+    {
+      "id": "airi",
+      "title": "AIRI",
+      "url": "/airi/?tenant={tenant}",
+      "icon": "🤖",
+      "aliases": ["/airi"]
+    },
+    {
+      "id": "element",
+      "title": "Element",
+      "url": "/{tenant}/element/",
+      "icon": "💬",
+      "aliases": ["/docs/apps/external/3"]
+    },
+    {
+      "id": "grafana",
+      "title": "Grafana",
+      "url": "/grafana/",
+      "icon": "📈",
+      "aliases": ["/docs/apps/external/4"]
+    },
+    {
+      "id": "voip",
+      "title": "Telefonía",
+      "url": "/{tenant}/voip/embed.html",
+      "icon": "☎️",
+      "aliases": ["/docs/apps/external/1"]
+    },
+    {
+      "id": "jitsi",
+      "title": "Videoconferencia",
+      "url": "/{tenant}/jitsi/",
+      "icon": "🎥",
+      "aliases": ["/docs/apps/external/2"]
+    }
+  ]
+}
