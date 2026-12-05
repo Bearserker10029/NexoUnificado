@@ -45,7 +45,7 @@ class Gateway {
 
     /** @return string|null empresa si el grupo es empresa-area-*, empresa-servicio-* o empresa-administradores. */
     public static function tenantOfGroup(string $gid): ?string {
-        return preg_match('/^([a-z][a-z0-9-]*?)-(?:area-.+|servicio-[a-z0-9-]+|administradores)$/', $gid, $m) ? $m[1] : null;
+        return preg_match('/^([a-z][a-z0-9-]*?)-(?:area-.+|servicio-[a-z0-9-]+|administradores|todos)$/', $gid, $m) ? $m[1] : null;
     }
 
     /** UID compatible con Keycloak y aislado por tenant para el login OIDC de Nextcloud. */

@@ -286,6 +286,12 @@ services:
         # Mismo motivo que voip-gateway: tras recrear el contenedor, nginx
         # puede quedarse con la IP anterior.
         restart: true
+      nexo-attendance:
+        condition: service_healthy
+        restart: true
+      nextcloud-whiteboard:
+        condition: service_started
+        restart: true
       keycloak:
         condition: service_started
       keycloak-totp-init:
@@ -602,6 +608,23 @@ services:
       start_period: 30s
     networks: [ srv ]
 
+  # Crea la base y el usuario propios de asistencia en la misma MariaDB. Es una
+  # tarea de un solo uso e idempotente; el servicio Go crea despues sus tablas.
+  attendance-db-init:
+    image: mariadb:11.4
+    container_name: nexo-attendance-db-init
+    restart: "no"
+    depends_on:
+      nextcloud-db:
+        condition: service_healthy
+    environment:
+      MARIADB_ROOT_PASSWORD: ${NC_DB_ROOT_PASSWORD:?Define NC_DB_ROOT_PASSWORD en el archivo .env}
+      ATTENDANCE_DB_PASSWORD: ${ATTENDANCE_DB_PASSWORD:?Define ATTENDANCE_DB_PASSWORD en el archivo .env}
+    volumes:
+      - ./attendance/db-init.sh:/db-init.sh:ro
+    entrypoint: [ "/bin/sh", "/db-init.sh" ]
+    networks: [ srv ]
+
   nextcloud:
     image: nextcloud:35-apache
     container_name: nexo-nextcloud
@@ -638,6 +661,29 @@ services:
       start_period: 30s
     networks: [ srv ]
 
+  # Servidor de colaboracion de Nextcloud Whiteboard. Es obligatorio incluso
+  # para guardar una pizarra con una sola persona: el navegador envia los
+  # cambios por WebSocket y este servicio decide que cliente los guarda en
+  # Nextcloud. No publica puertos: el navegador llega por Nginx (/whiteboard/).
+  nextcloud-whiteboard:
+    image: ghcr.io/nextcloud-releases/whiteboard:stable
+    container_name: nexo-nextcloud-whiteboard
+    restart: unless-stopped
+    environment:
+      JWT_SECRET_KEY: ${WHITEBOARD_JWT_SECRET:?Define WHITEBOARD_JWT_SECRET en el archivo .env}
+      NEXTCLOUD_URL: https://${NEXO_HOST:-localhost}:8443/docs
+      RECORDING_ENABLED: "false"
+      STORAGE_STRATEGY: lru
+      PORT: "3002"
+    security_opt: [ "no-new-privileges:true" ]
+    healthcheck:
+      test: [ "CMD", "node", "-e", "fetch('http://127.0.0.1:3002/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks: [ srv ]
+
   # Deja configurado el proveedor OIDC de Keycloak en Nextcloud (app user_oidc)
   # para que el login visible sea el de Keycloak. Tarea unica, no persistente.
   nextcloud-init:
@@ -671,12 +717,57 @@ services:
     depends_on:
       nextcloud-init:
         condition: service_completed_successfully
+    environment:
+      NEXO_HOST: ${NEXO_HOST:-localhost}
+      WHITEBOARD_JWT_SECRET: ${WHITEBOARD_JWT_SECRET:?Define WHITEBOARD_JWT_SECRET en el archivo .env}
     volumes:
       - nextcloud_data:/var/www/html
       - ./nextcloud/poblar-menu-entrypoint.sh:/poblar-menu-entrypoint.sh:ro
       - ./nextcloud/external-icons:/nexo-icons:ro
       - ./nextcloud/apps/nexo_workspace:/var/www/html/custom_apps/nexo_workspace:ro
     entrypoint: [ "/bin/sh", "/poblar-menu-entrypoint.sh" ]
+    networks: [ srv ]
+
+  # Asistencia: entradas, salidas, descansos y reportes. Servicio propio en Go
+  # que reutiliza la sesion nexo_voip y la base MariaDB existente. Los datos
+  # quedan separados por empresa y los reportes se limitan a administradores y
+  # Recursos Humanos.
+  nexo-attendance:
+    image: ghcr.io/bearserker10029/nexo-attendance:latest
+    build: ./attendance
+    container_name: nexo-attendance
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      ATTENDANCE_DB_HOST: nextcloud-db
+      ATTENDANCE_DB_PORT: "3306"
+      ATTENDANCE_DB_NAME: nexo_attendance
+      ATTENDANCE_DB_USER: nexo_attendance
+      ATTENDANCE_DB_PASSWORD: ${ATTENDANCE_DB_PASSWORD:?Define ATTENDANCE_DB_PASSWORD en el archivo .env}
+      ATTENDANCE_TIMEZONE: ${ATTENDANCE_TIMEZONE:-America/Lima}
+      VOIP_SESSION_SECRET: ${VOIP_SESSION_SECRET:?Define VOIP_SESSION_SECRET en el archivo .env}
+      NEXTCLOUD_INTERNAL_URL: http://nextcloud
+      NEXTCLOUD_HOST: ${NEXO_HOST:-localhost}
+      NEXO_TENANTS: /tenants/registry.json
+    volumes:
+      - ./tenants:/tenants:ro
+    security_opt: [ "no-new-privileges:true" ]
+    read_only: true
+    tmpfs:
+      - /tmp
+    depends_on:
+      attendance-db-init:
+        condition: service_completed_successfully
+      nextcloud:
+        condition: service_started
+      voip-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD", "/app/nexo-attendance", "--healthcheck" ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
     networks: [ srv ]
 
   # Edicion compartida: Collabora Online (CODE) integrado en Nextcloud Office.

@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TENANTS = ROOT / "tenants"
 REGISTRY = TENANTS / "registry.json"
-SERVICES = {"chat", "telefonia", "videoconferencia"}
+SERVICES = {"chat", "telefonia", "videoconferencia", "capacitacion"}
 AI_PROVIDERS = ("gemini", "groq")
 
 
@@ -201,6 +201,10 @@ def render_keycloak(tenant: dict) -> None:
         groups.append({"name": f"{name}-servicio-asistente-ia"})
     groups.append({"name": f"{name}-administradores",
                    "clientRoles": {"realm-management": ["manage-users"]}})
+    # Grupo automatico con todos los usuarios de la empresa: sirve para
+    # compartir formularios, tableros, calendarios y pizarras sin depender de
+    # que exista un sector.
+    groups.append({"name": f"{name}-todos"})
     clients = []
     clients.append({
         "clientId": "nextcloud", "name": f"Nextcloud {name}", "enabled": True,
@@ -335,6 +339,53 @@ def render_nginx(tenant: dict, provider_id: int) -> None:
         return 302 https://$http_host/voip-sso/{name}/login?next=$request_uri;
     }}
 """]
+    parts.append(f"""    # Asistencia de la empresa: cualquier persona con sesion valida de este
+    # tenant puede marcar; los reportes los autoriza el propio servicio.
+    location = /{name}/attendance {{
+        return 308 https://$http_host/{name}/attendance/;
+    }}
+    location /{name}/attendance/ {{
+        auth_request /_nexo_tenant_auth_{name};
+        error_page 401 = @nexo_tenant_login_{name};
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Nexo-Tenant {name};
+        proxy_read_timeout 60s;
+        proxy_pass http://nexo-attendance:8080/;
+    }}
+""")
+    if "capacitacion" in services:
+        parts.append(f"""    # Kolibri: una instancia y un volumen por empresa. El contenido ZIP se
+    # sirve por el puerto 8081, con el mismo aislamiento de sesion.
+    location = /{name}/kolibri {{
+        return 308 https://$http_host/{name}/kolibri/;
+    }}
+    location /{name}/kolibri/ {{
+        auth_request /_nexo_tenant_auth_{name};
+        error_page 401 = @nexo_tenant_login_{name};
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Nexo-Tenant {name};
+        client_max_body_size 2G;
+        proxy_read_timeout 300s;
+        # Kolibri monta su URLconf bajo KOLIBRI_URL_PATH_PREFIX: el prefijo
+        # debe llegar intacto al contenedor, por eso proxy_pass no lleva "/".
+        proxy_pass http://kolibri-{name}:8080;
+    }}
+    location /{name}/kolibri-zip/ {{
+        auth_request /_nexo_tenant_auth_{name};
+        error_page 401 = @nexo_tenant_login_{name};
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Nexo-Tenant {name};
+        proxy_read_timeout 300s;
+        proxy_pass http://kolibri-{name}:8081;
+    }}
+""")
     if "chat" in services:
         parts.append(f"""    # Synapse compara la URL solicitada con public_baseurl (.../{name}/) y, al llegar sin
     # el prefijo, redirige en bucle. En este endpoint se conserva el prefijo en el Host.
@@ -550,10 +601,35 @@ services:
 """)
         if "videoconferencia" in services:
             output.append(jitsi_services(name, index))
+        if "capacitacion" in services:
+            output.append(f"""  kolibri-{name}:
+    image: ghcr.io/learningequality/kolibri:0.19.5
+    container_name: nexo-kolibri-{name}
+    restart: unless-stopped
+    environment:
+      KOLIBRI_URL_PATH_PREFIX: /{name}/kolibri/
+      KOLIBRI_ZIP_CONTENT_URL_PATH_PREFIX: /{name}/kolibri-zip/
+      KOLIBRI_ZIP_CONTENT_ORIGIN: https://${{NEXO_HOST:-localhost}}:8443
+      KOLIBRI_HTTP_PORT: "8080"
+      KOLIBRI_ZIP_CONTENT_PORT: "8081"
+      KOLIBRI_DEFAULT_LANGUAGE: es-419
+    volumes:
+      - kolibri_{name}_data:/kolibri
+    security_opt: [ "no-new-privileges:true" ]
+    healthcheck:
+      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/{name}/kolibri/', timeout=5)" ]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+    networks: [ srv ]
+""")
     output.append("\nvolumes:\n")
     for tenant in registry["tenants"]:
         if "chat" in tenant_services(tenant):
             output.append(f"  synapse_{tenant['name']}_data:\n")
+        if "capacitacion" in tenant_services(tenant):
+            output.append(f"  kolibri_{tenant['name']}_data:\n")
     content = "".join(output)
     # Compose carga el override automaticamente; se conserva la copia con nombre
     # para compatibilidad con comandos y documentacion anteriores.

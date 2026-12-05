@@ -147,6 +147,27 @@ services:
       - "10001:10001/udp"
     depends_on: [ jitsi-prosody-acme ]
     networks: [ srv ]
+  kolibri-acme:
+    image: ghcr.io/learningequality/kolibri:0.19.5
+    container_name: nexo-kolibri-acme
+    restart: unless-stopped
+    environment:
+      KOLIBRI_URL_PATH_PREFIX: /acme/kolibri/
+      KOLIBRI_ZIP_CONTENT_URL_PATH_PREFIX: /acme/kolibri-zip/
+      KOLIBRI_ZIP_CONTENT_ORIGIN: https://${NEXO_HOST:-localhost}:8443
+      KOLIBRI_HTTP_PORT: "8080"
+      KOLIBRI_ZIP_CONTENT_PORT: "8081"
+      KOLIBRI_DEFAULT_LANGUAGE: es-419
+    volumes:
+      - kolibri_acme_data:/kolibri
+    security_opt: [ "no-new-privileges:true" ]
+    healthcheck:
+      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/acme/kolibri/', timeout=5)" ]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+    networks: [ srv ]
   synapse-beta:
     image: matrixdotorg/synapse:latest
     container_name: nexo-synapse-beta
@@ -257,7 +278,30 @@ services:
       - "10002:10002/udp"
     depends_on: [ jitsi-prosody-beta ]
     networks: [ srv ]
+  kolibri-beta:
+    image: ghcr.io/learningequality/kolibri:0.19.5
+    container_name: nexo-kolibri-beta
+    restart: unless-stopped
+    environment:
+      KOLIBRI_URL_PATH_PREFIX: /beta/kolibri/
+      KOLIBRI_ZIP_CONTENT_URL_PATH_PREFIX: /beta/kolibri-zip/
+      KOLIBRI_ZIP_CONTENT_ORIGIN: https://${NEXO_HOST:-localhost}:8443
+      KOLIBRI_HTTP_PORT: "8080"
+      KOLIBRI_ZIP_CONTENT_PORT: "8081"
+      KOLIBRI_DEFAULT_LANGUAGE: es-419
+    volumes:
+      - kolibri_beta_data:/kolibri
+    security_opt: [ "no-new-privileges:true" ]
+    healthcheck:
+      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/beta/kolibri/', timeout=5)" ]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+    networks: [ srv ]
 
 volumes:
   synapse_acme_data:
+  kolibri_acme_data:
   synapse_beta_data:
+  kolibri_beta_data:

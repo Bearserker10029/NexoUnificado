@@ -24,7 +24,7 @@ if [ -z "$uid" ]; then
   uid=$(kcadm get users -r "$realm" -q username="$ADMIN_USER" -q exact=true --fields id --format csv --noquotes)
   kcadm set-password -r "$realm" --username "$ADMIN_USER" --new-password "$ADMIN_PASSWORD" --temporary
 fi
-for group in "$TENANT-administradores" "$TENANT-servicio-chat" "$TENANT-servicio-telefonia" "$TENANT-servicio-videoconferencia"; do
+for group in "$TENANT-administradores" "$TENANT-todos" "$TENANT-servicio-chat" "$TENANT-servicio-telefonia" "$TENANT-servicio-videoconferencia" "$TENANT-servicio-capacitacion"; do
   gid=$(kcadm get groups -r "$realm" -q search="$group" -q exact=true --fields id,name --format csv --noquotes |
     sed -n "s/^\([^,]*\),$group\$/\1/p;s/^$group,\(.*\)\$/\1/p" | head -1)
   [ -n "$gid" ] && kcadm update "users/$uid/groups/$gid" -r "$realm" -s realm="$realm" -s userId="$uid" -s groupId="$gid" -n || true

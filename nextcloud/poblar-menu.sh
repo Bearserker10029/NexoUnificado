@@ -25,6 +25,17 @@
 set -eu
 
 CONTENEDOR="${1:-nexo-nextcloud}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+# La configuracion de Whiteboard necesita el mismo secreto y host que .env.
+# Se leen solo esas dos claves para no ejecutar el archivo .env como script.
+if [ -z "${WHITEBOARD_JWT_SECRET:-}" ] && [ -f "$ROOT/.env" ]; then
+  WHITEBOARD_JWT_SECRET=$(sed -n 's/^WHITEBOARD_JWT_SECRET=//p' "$ROOT/.env" | head -1 | tr -d '\r')
+fi
+if [ -z "${NEXO_HOST:-}" ] && [ -f "$ROOT/.env" ]; then
+  NEXO_HOST=$(sed -n 's/^NEXO_HOST=//p' "$ROOT/.env" | head -1 | tr -d '\r')
+fi
+NEXO_HOST="${NEXO_HOST:-127.0.0.1}"
 
 occ() {
   docker exec --user www-data "$CONTENEDOR" php occ "$@"
@@ -39,6 +50,31 @@ echo "Habilitando la app Nexo Workspace (layout embebido)..."
 if ! occ app:enable nexo_workspace >/dev/null 2>&1; then
   echo "ERROR: no se pudo habilitar nexo_workspace. Revisa el montaje ./nextcloud/apps/nexo_workspace." >&2
   exit 1
+fi
+
+# Apps oficiales de trabajo compartido. El script se puede repetir: si ya
+# estan instaladas solo se asegura que sigan habilitadas.
+for app in forms deck calendar whiteboard; do
+  if ! occ app:list --enabled --output=json 2>/dev/null | grep -q "\"$app\""; then
+    occ app:install "$app" >/dev/null 2>&1 || true
+  fi
+  if ! occ app:enable "$app" >/dev/null 2>&1; then
+    echo "AVISO: no se pudo instalar o habilitar la app $app." >&2
+  fi
+done
+
+if occ app:list --enabled --output=json 2>/dev/null | grep -q '"whiteboard"'; then
+  if [ -z "${WHITEBOARD_JWT_SECRET:-}" ]; then
+    echo "ERROR: define WHITEBOARD_JWT_SECRET (o agregalo a .env) para configurar Whiteboard." >&2
+    exit 1
+  fi
+  occ config:app:set whiteboard collabBackendUrl \
+    --value="https://${NEXO_HOST}:8443/whiteboard"
+  occ config:app:set whiteboard jwt_secret_key \
+    --type=string --value="$WHITEBOARD_JWT_SECRET" --no-interaction
+  echo "Whiteboard configurado contra https://${NEXO_HOST}:8443/whiteboard."
+else
+  echo "AVISO: Whiteboard no quedo habilitado; revisa la instalacion de la app." >&2
 fi
 
 # Iconos propios del menu (Telefonia, Videoconferencia, Chat, Asistente IA).
@@ -146,7 +182,8 @@ SITES_JSON=$(cat <<'JSON'
   "3": {"id": 3, "name": "Chat", "url": "/element/", "lang": "", "type": "link", "device": "", "icon": "nexo-chat-v2.svg", "groups": [], "redirect": false},
   "4": {"id": 4, "name": "Monitoreo", "url": "/grafana/", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": ["admin"], "redirect": false},
   "5": {"id": 5, "name": "Asistente IA", "url": "/airi/", "lang": "", "type": "link", "device": "", "icon": "nexo-asistente-v2.svg", "groups": [], "redirect": true},
-  "6": {"id": 6, "name": "Espacio de trabajo", "url": "/docs/workspace/", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": [], "redirect": false}
+  "6": {"id": 6, "name": "Espacio de trabajo", "url": "/docs/workspace/", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": [], "redirect": false},
+  "7": {"id": 7, "name": "Asistencia", "url": "/attendance/", "lang": "", "type": "link", "device": "", "icon": "nexo-asistencia-v2.svg", "groups": [], "redirect": true}
 }
 JSON
 )
@@ -164,9 +201,9 @@ JSON
 # Si "groups" queda vacio, la entrada es visible para todas las personas
 # usuarias.
 
-echo "Escribiendo las 6 entradas en la appconfig de External Sites..."
+echo "Escribiendo las 7 entradas en la appconfig de External Sites..."
 occ config:app:set external sites --value="$SITES_JSON"
-occ config:app:set external max_site --value=6
+occ config:app:set external max_site --value=7
 
 # Nexo Workspace es la pagina inicial en su URL canonica /docs/workspace/
 # (aqui Nextcloud muestra su topbar y el shell va como iframe). Al ser una

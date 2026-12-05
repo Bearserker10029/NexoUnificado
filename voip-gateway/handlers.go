@@ -28,7 +28,7 @@ var (
 	statePattern      = regexp.MustCompile(`^[A-Za-z0-9_-]{32}$`)
 	usernamePattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 	identifierPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
-	authorizePattern  = regexp.MustCompile(`^/([a-z][a-z0-9-]{1,30})/jitsi(?:/|$)`)
+	authorizePattern  = regexp.MustCompile(`^/([a-z][a-z0-9-]{1,30})/(jitsi|attendance|kolibri(?:-zip)?)(?:/|$)`)
 	tenantNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}$`)
 )
 
@@ -729,8 +729,12 @@ func (a *App) internalSync(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			userID := valueString(user, "id")
+			groupsToAdd := []string{tenant + "-todos"}
 			for _, service := range tenantData.Services {
-				group, err := ensureGroup(tenant + "-servicio-" + service)
+				groupsToAdd = append(groupsToAdd, tenant+"-servicio-"+service)
+			}
+			for _, groupName := range groupsToAdd {
+				group, err := ensureGroup(groupName)
 				if err != nil || group == nil {
 					writeError(w, http.StatusServiceUnavailable, "Keycloak no está disponible temporalmente")
 					return
@@ -867,7 +871,7 @@ func syncGroupAllowed(tenantData Tenant, tenant, name string) bool {
 		services[tenant+"-servicio-asistente-ia"] = true
 	}
 	isArea := strings.HasPrefix(name, tenant+"-area-") && utf8.RuneCountInString(name) <= 100
-	return isArea || services[name] || name == tenant+"-administradores"
+	return isArea || services[name] || name == tenant+"-administradores" || name == tenant+"-todos"
 }
 
 func (a *App) authorize(w http.ResponseWriter, r *http.Request) {
@@ -878,6 +882,7 @@ func (a *App) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tenant := match[1]
+	service := match[2]
 	session := a.loadSession(r)
 	identity := session.Identity
 	if identity == nil || !sameTenant(identity.Tenant, &tenant) {
@@ -885,13 +890,29 @@ func (a *App) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tenantData, ok := a.config.Tenants[tenant]
-	if !ok || !containsString(tenantData.Services, "videoconferencia") {
+	if !ok {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
-	if !containsString(identity.Groups, tenant+"-servicio-videoconferencia") {
-		w.WriteHeader(http.StatusForbidden)
-		return
+	switch service {
+	case "jitsi":
+		if !containsString(tenantData.Services, "videoconferencia") ||
+			!containsString(identity.Groups, tenant+"-servicio-videoconferencia") {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+	case "kolibri", "kolibri-zip":
+		if !containsString(tenantData.Services, "capacitacion") ||
+			!(containsString(identity.Groups, tenant+"-servicio-capacitacion") ||
+				containsString(identity.Groups, tenant+"-todos") ||
+				containsString(identity.Groups, tenant+"-administradores")) {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+	case "attendance":
+		// Cualquier persona de la empresa puede marcar su asistencia. El
+		// servicio Go vuelve a validar la sesion y limita los reportes a
+		// administradores y Recursos Humanos.
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

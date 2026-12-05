@@ -186,12 +186,18 @@ class PageController extends Controller {
         return $this->groups->createGroup($gid) !== null;
     }
 
-    /** Todos los usuarios de la empresa: administradores y sectores area-. */
+    /** Todos los usuarios de la empresa: administradores, sectores area- y grupo todos. */
     private function tenantUsers(string $tenant): array {
         $users = [];
         $adminGroup = $this->groups->get($tenant . '-administradores');
         if ($adminGroup !== null) {
             foreach ($adminGroup->getUsers() as $u) {
+                $users[$u->getUID()] = $u;
+            }
+        }
+        $everyone = $this->groups->get($tenant . '-todos');
+        if ($everyone !== null) {
+            foreach ($everyone->getUsers() as $u) {
                 $users[$u->getUID()] = $u;
             }
         }

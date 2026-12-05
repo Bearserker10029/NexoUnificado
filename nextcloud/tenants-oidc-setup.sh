@@ -34,7 +34,7 @@ while IFS= read -r tenant; do
     --mapping-email='email' \
     --mapping-groups='groups' \
     --group-provisioning=1 \
-    --group-whitelist-regex="/^${tenant}-(servicio-|area-|administradores\$)/"
+    --group-whitelist-regex="/^${tenant}-(servicio-|area-|administradores\$|todos\$)/"
 done < /tmp/nexo-tenants.txt
 
 occ user_oidc:provider --output=json
@@ -59,10 +59,11 @@ occ config:app:set nexo_sync assistant_available \
     ));
   ')"
 
-# Grupos base de cada empresa (servicios y administradores) para poder delegarlos.
+# Grupos base de cada empresa (servicios, administradores y todos) para poder delegarlos.
 while IFS= read -r tenant; do
   [ -n "$tenant" ] || continue
   occ group:add "${tenant}-administradores" >/dev/null 2>&1 || true
+  occ group:add "${tenant}-todos" >/dev/null 2>&1 || true
 done < /tmp/nexo-tenants.txt
 php -r '
     foreach (json_decode(file_get_contents("/tenants/registry.json"), true)["tenants"] as $t) {
@@ -110,6 +111,15 @@ foreach ($tenants as $tenant) {
     if (!array_key_exists('ai_provider', $tenant) || $tenant['ai_provider'] !== null) {
         $addSite('Asistente IA · ' . $tenant['display_name'], '/airi/?tenant=' . rawurlencode($name),
             ["$name-servicio-asistente-ia", "$name-administradores"], true, 'nexo-asistente-v2.svg');
+    }
+    // Asistencia y capacitación no son apps nativas de Nextcloud: se publican
+    // como entradas de menú por empresa. El grupo todos incluye a todo el
+    // personal y evita depender de que exista un sector.
+    $addSite('Asistencia · ' . strtoupper($name), "/$name/attendance/",
+        ["$name-todos", "$name-administradores"], true, 'nexo-asistencia-v2.svg');
+    if (in_array('capacitacion', $tenant['services'] ?? [], true)) {
+        $addSite('Capacitación · ' . strtoupper($name), "/$name/kolibri/",
+            ["$name-servicio-capacitacion", "$name-todos", "$name-administradores"], true, 'nexo-capacitacion-v2.svg');
     }
 }
 $sites[6] = [

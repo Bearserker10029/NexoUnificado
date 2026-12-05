@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Asistencia · Nexo</title>
+  <link rel="stylesheet" href="static/app.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">N</span>
+        <div>
+          <strong>Asistencia</strong>
+          <small>Nexo Unificado</small>
+        </div>
+      </div>
+      <div class="user" id="user-box" hidden>
+        <span id="user-name"></span>
+        <span class="chip brand" id="tenant-chip"></span>
+      </div>
+    </header>
+
+    <main>
+      <section class="card login" id="login-view" hidden>
+        <h1>Asistencia</h1>
+        <p>Inicia sesión con tu cuenta de Nexo para registrar tu entrada, tus descansos y tu salida.</p>
+        <a class="btn primary" href="/voip-sso/entrar">Iniciar sesión</a>
+      </section>
+
+      <section id="app-view" hidden>
+        <div class="grid">
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">Mi jornada</p>
+                <h1 id="today-date">Hoy</h1>
+              </div>
+              <span class="chip" id="status-chip">Sin registro</span>
+            </div>
+            <div class="clock">
+              <span id="worked-clock">00:00:00</span>
+              <small>tiempo trabajado</small>
+            </div>
+            <div class="metrics">
+              <div><small>Entrada</small><strong id="check-in">—</strong></div>
+              <div><small>Salida</small><strong id="check-out">—</strong></div>
+              <div><small>Descanso</small><strong id="break-total">—</strong></div>
+            </div>
+            <div class="actions" id="actions"></div>
+            <p class="hint" id="today-hint"></p>
+          </article>
+
+          <article class="card">
+            <p class="eyebrow">Resumen</p>
+            <h2>Últimos 14 días</h2>
+            <div class="summary-grid">
+              <div><small>Días</small><strong id="sum-days">0</strong></div>
+              <div><small>Trabajado</small><strong id="sum-hours">0h 0m</strong></div>
+              <div><small>Descansos</small><strong id="sum-breaks">0h 0m</strong></div>
+            </div>
+            <p class="hint">Las horas se calculan con la zona horaria de la empresa.</p>
+          </article>
+        </div>
+
+        <article class="card mt">
+          <div class="card-head">
+            <div>
+              <p class="eyebrow">Historial</p>
+              <h2>Mis marcaciones</h2>
+            </div>
+            <form class="range" id="history-form">
+              <label>Desde <input type="date" id="history-from" required></label>
+              <label>Hasta <input type="date" id="history-to" required></label>
+              <button class="btn" type="submit">Ver</button>
+            </form>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Fecha</th><th>Entrada</th><th>Salida</th><th>Descanso</th><th>Trabajado</th><th>Estado</th></tr>
+              </thead>
+              <tbody id="history-body"></tbody>
+            </table>
+          </div>
+          <p class="empty" id="history-empty" hidden>No hay marcaciones en este periodo.</p>
+        </article>
+
+        <article class="card mt" id="report-card" hidden>
+          <div class="card-head">
+            <div>
+              <p class="eyebrow">Administración</p>
+              <h2>Reporte de asistencia</h2>
+            </div>
+            <form class="range" id="report-form">
+              <label>Desde <input type="date" id="report-from" required></label>
+              <label>Hasta <input type="date" id="report-to" required></label>
+              <label>Persona <select id="report-user"><option value="">Todas</option></select></label>
+              <button class="btn" type="submit">Actualizar</button>
+              <a class="btn primary" id="report-csv" href="#">Descargar CSV</a>
+            </form>
+          </div>
+          <div class="summary-grid" id="report-summary"></div>
+          <div class="table-wrap mt">
+            <table>
+              <thead>
+                <tr><th>Fecha</th><th>Persona</th><th>Entrada</th><th>Salida</th><th>Descanso</th><th>Trabajado</th><th>Estado</th></tr>
+              </thead>
+              <tbody id="report-body"></tbody>
+            </table>
+          </div>
+          <p class="empty" id="report-empty" hidden>No hay marcaciones en este periodo. El reporte se llenará cuando el equipo registre su jornada.</p>
+        </article>
+      </section>
+
+      <div class="toast" id="toast" role="status" hidden></div>
+    </main>
+
+    <footer>Nexo Unificado · <a href="/docs/workspace/">Volver al espacio de trabajo</a></footer>
+  </div>
+  <script src="static/app.js" defer></script>
+</body>
+</html>

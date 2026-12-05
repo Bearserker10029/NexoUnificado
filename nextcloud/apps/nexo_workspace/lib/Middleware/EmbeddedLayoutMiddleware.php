@@ -39,6 +39,12 @@ class EmbeddedLayoutMiddleware extends Middleware {
         // de la app sea richdocuments.
         'office' => true,
         'richdocuments' => true,
+        // Apps oficiales de trabajo compartido y pizarra. Se abren dentro
+        // del shell para que la cabecera de Nextcloud no se duplique.
+        'forms' => true,
+        'deck' => true,
+        'calendar' => true,
+        'whiteboard' => true,
     ];
 
     public function __construct(

@@ -41,6 +41,32 @@ if ! occ app:enable nexo_workspace >/dev/null 2>&1; then
   exit 1
 fi
 
+# Apps oficiales de trabajo compartido: formularios, tableros, calendario y
+# pizarra. Si el servidor no tiene acceso a la tienda de apps se avisa y se
+# continua: el resto de Nexo sigue funcionando.
+for app in forms deck calendar whiteboard; do
+  if ! occ app:list --enabled --output=json 2>/dev/null | grep -q "\"$app\""; then
+    occ app:install "$app" >/dev/null 2>&1 || true
+  fi
+  if ! occ app:enable "$app" >/dev/null 2>&1; then
+    echo "AVISO: no se pudo instalar o habilitar la app $app." >&2
+  fi
+done
+
+# Whiteboard necesita el servidor WebSocket incluso para guardar una pizarra
+# de una sola persona. La URL es la que ve el navegador y el secreto debe
+# coincidir con JWT_SECRET_KEY de nextcloud-whiteboard.
+if occ app:list --enabled --output=json 2>/dev/null | grep -q '"whiteboard"'; then
+  : "${WHITEBOARD_JWT_SECRET:?Falta WHITEBOARD_JWT_SECRET}"
+  occ config:app:set whiteboard collabBackendUrl \
+    --value="https://${NEXO_HOST:-localhost}:8443/whiteboard"
+  occ config:app:set whiteboard jwt_secret_key \
+    --type=string --value="$WHITEBOARD_JWT_SECRET" --no-interaction
+  echo "Whiteboard configurado contra https://${NEXO_HOST:-localhost}:8443/whiteboard."
+else
+  echo "AVISO: Whiteboard no quedo habilitado; revisa la instalacion de la app." >&2
+fi
+
 # Nextcloud crea el iframe exterior; sin este allow, Chromium bloquea el
 # microfono aunque /voip/embed.html lo habilite en su propio iframe interior.
 EXTERNAL_FRAME="/var/www/html/custom_apps/external/templates/frame.php"
@@ -142,14 +168,15 @@ SITES_JSON=$(cat <<'JSON'
   "3": {"id": 3, "name": "Chat", "url": "/element/", "lang": "", "type": "link", "device": "", "icon": "nexo-chat-v2.svg", "groups": [], "redirect": false},
   "4": {"id": 4, "name": "Monitoreo", "url": "/grafana/", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": ["admin"], "redirect": false},
   "5": {"id": 5, "name": "Asistente IA", "url": "/airi/", "lang": "", "type": "link", "device": "", "icon": "nexo-asistente-v2.svg", "groups": [], "redirect": true},
-  "6": {"id": 6, "name": "Espacio de trabajo", "url": "/docs/workspace/", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": [], "redirect": false}
+  "6": {"id": 6, "name": "Espacio de trabajo", "url": "/docs/workspace/", "lang": "", "type": "link", "device": "", "icon": "external.svg", "groups": [], "redirect": false},
+  "7": {"id": 7, "name": "Asistencia", "url": "/attendance/", "lang": "", "type": "link", "device": "", "icon": "nexo-asistencia-v2.svg", "groups": [], "redirect": true}
 }
 JSON
 )
 
-echo "Escribiendo las 6 entradas en la appconfig de External Sites..."
+echo "Escribiendo las 7 entradas en la appconfig de External Sites..."
 occ config:app:set external sites --value="$SITES_JSON"
-occ config:app:set external max_site --value=6
+occ config:app:set external max_site --value=7
 
 # Pagina inicial: el espacio de trabajo en su URL canonica (/docs/workspace/
 # sirve el topbar de Nextcloud en primer nivel y el shell como iframe).
@@ -158,6 +185,6 @@ occ config:app:set external max_site --value=6
 # login OIDC.
 occ config:app:set core defaultpage --value="/docs/workspace/"
 
-echo "Menu unificado poblado (Telefonía, Videoconferencia, Chat, Monitoreo, Asistente IA, Espacio de trabajo)."
+echo "Menu unificado poblado (Telefonía, Videoconferencia, Chat, Monitoreo, Asistente IA, Espacio de trabajo, Asistencia)."
 echo "Monitoreo queda restringido al grupo 'admin'. Para reasignar grupos sin"
 echo "reiniciar nada, usa ./nextcloud/poblar-menu.sh desde el host."

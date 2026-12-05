@@ -97,8 +97,31 @@ class UserSyncListener implements IEventListener {
         if (!$this->gateway->call($tenant, 'set_membership', ['username' => $uid, 'group' => $gid, 'member' => $member])) {
             $this->logger->error('nexo_sync: no se pudo sincronizar el grupo ' . $gid . ' para ' . $uid);
         }
+        if ($member && !str_ends_with($gid, '-todos')) {
+            $this->ensureEveryoneGroup($user, $tenant);
+        }
         if ($member && preg_match('/-(?:area-.+|administradores)$/', $gid)) {
             $this->inheritAssistant($user, $tenant);
+        }
+    }
+
+    /**
+     * Mantiene el grupo automatico <empresa>-todos con todas las personas de la
+     * empresa. Se usa para compartir formularios, tableros, calendarios y
+     * pizarras sin depender de que exista un sector.
+     */
+    private function ensureEveryoneGroup($user, string $tenant): void {
+        $gid = $tenant . '-todos';
+        $group = $this->groups->get($gid);
+        if ($group === null) {
+            $group = $this->groups->createGroup($gid);
+        }
+        if ($group === null) {
+            $this->logger->error('nexo_sync: no se pudo crear el grupo ' . $gid);
+            return;
+        }
+        if (!$group->inGroup($user)) {
+            $group->addUser($user);
         }
     }
 

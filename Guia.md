@@ -176,8 +176,8 @@ Hay tres niveles, cada uno con su propio alcance:
 ### 6.1 El proveedor da de alta una empresa
 
 1. Añade la empresa a `tenants/registry.json`, con su nombre, los servicios que
-   contrata (`telefonia`, `videoconferencia`, `chat`) y, si se quiere, el modelo de
-   IA por defecto (`ai_provider`).
+   contrata (`telefonia`, `videoconferencia`, `chat`, `capacitacion`) y, si se
+   quiere, el modelo de IA por defecto (`ai_provider`).
 2. Regenera la configuración y levanta los servicios nuevos:
 
 ```powershell
@@ -187,8 +187,24 @@ docker compose up -d --build
 
 3. Comprueba que las tareas de inicialización terminaron con `Exited (0)` (sección 3).
    Se crean automáticamente el realm `nexo-<empresa>`, los grupos de servicio
-   (`<empresa>-servicio-telefonia`, etc.), el grupo `<empresa>-administradores` y los
-   servicios propios de la empresa.
+   (`<empresa>-servicio-telefonia`, etc.), el grupo
+   `<empresa>-administradores`, el grupo automático `<empresa>-todos` y los
+   servicios propios de la empresa, incluida una instancia de Kolibri si contrató
+   `capacitacion`.
+
+   Si la empresa ya existía en el volumen de Keycloak, el realm no se vuelve a
+   importar: crea los grupos nuevos (por ejemplo `servicio-capacitacion` o
+   `todos`) sin borrar los existentes con:
+
+   ```powershell
+   docker cp scripts/sincronizar-grupos-empresas.sh nexo-keycloak:/tmp/
+   docker exec nexo-keycloak sh /tmp/sincronizar-grupos-empresas.sh
+   ```
+
+La asistencia no se contrata por separado: todas las empresas tienen
+`/<empresa>/attendance/`. Los reportes quedan limitados a
+`<empresa>-administradores` y a los sectores de Recursos Humanos
+(`<empresa>-area-recursos-humanos` o `<empresa>-area-rrhh`).
 
 ### 6.2 El proveedor crea al administrador de la empresa
 

@@ -68,6 +68,9 @@ class AppDeLayoutEmbebidoTest(unittest.TestCase):
         # La app propia de administracion de empresa (sectores y usuarios)
         # tambien se abre en una pestana del shell.
         self.assertIn("'nexo_sync' => true", middleware)
+        # Apps oficiales de trabajo compartido y pizarra.
+        for app in ("'forms' => true", "'deck' => true", "'calendar' => true", "'whiteboard' => true"):
+            self.assertIn(app, middleware)
         # No se sustituye la respuesta: el TemplateResponse llega entero al
         # Dispatcher (nonce y cabeceras finales de Nextcloud intactos).
         self.assertNotIn("renderAs(", middleware)
@@ -116,6 +119,29 @@ class AiriPorEmpresaTest(unittest.TestCase):
         self.assertIn("$sites[6] = [", setup)
         self.assertIn("'Espacio de trabajo'", setup)
         self.assertIn('occ config:app:set core defaultpage --value="/docs/workspace/"', setup)
+
+
+class AppsCompartidasTest(unittest.TestCase):
+    def test_el_catalogo_incluye_formularios_tableros_calendario_asistencia_y_capacitacion(self):
+        catalogo = (WORKSPACE / "apps.json").read_text(encoding="utf-8")
+        for fragment in (
+            '"id": "forms"',
+            '"id": "deck"',
+            '"id": "calendar"',
+            '"id": "attendance"',
+            '"url": "/{tenant}/attendance/"',
+            '"id": "capacitacion"',
+            '"url": "/{tenant}/kolibri/"',
+        ):
+            self.assertIn(fragment, catalogo)
+
+    def test_los_scripts_instalan_y_configuran_whiteboard(self):
+        for script in (ROOT / "nextcloud/poblar-menu-entrypoint.sh", ROOT / "nextcloud/poblar-menu.sh"):
+            texto = script.read_text(encoding="utf-8")
+            self.assertIn("for app in forms deck calendar whiteboard", texto, script.name)
+            self.assertIn("collabBackendUrl", texto, script.name)
+            self.assertIn("jwt_secret_key", texto, script.name)
+            self.assertIn("https://${NEXO_HOST", texto, script.name)
 
 
 class UrlCanonicaDelWorkspaceTest(unittest.TestCase):

@@ -391,6 +391,51 @@ func TestAuthorizeTenantServiceAndGroup(t *testing.T) {
 	}
 }
 
+func TestAuthorizeAttendanceAndKolibri(t *testing.T) {
+	app := newTestApp(t, testConfig(map[string]Tenant{
+		"acme": {Name: "acme", Services: []string{"capacitacion"}},
+		"beta": {Name: "beta", Services: []string{"capacitacion"}},
+	}))
+	acme := "acme"
+	session := &Session{Identity: &Identity{
+		Subject: "sub", Tenant: &acme, Groups: []string{"acme-todos"},
+	}}
+	cookie := signedSession(t, app, session)
+	cases := []struct {
+		name   string
+		uri    string
+		cookie *http.Cookie
+		status int
+	}{
+		{"asistencia sin grupo de servicio", "/acme/attendance/", cookie, http.StatusNoContent},
+		{"kolibri con grupo todos", "/acme/kolibri/", cookie, http.StatusNoContent},
+		{"zip de kolibri", "/acme/kolibri-zip/", cookie, http.StatusNoContent},
+		{"otra empresa", "/beta/kolibri/", cookie, http.StatusUnauthorized},
+	}
+	for _, test := range cases {
+		request := requestWithSession(http.MethodGet, "/authorize", nil, test.cookie)
+		request.Header.Set("X-Original-URI", test.uri)
+		recorder := httptest.NewRecorder()
+		app.routes().ServeHTTP(recorder, request)
+		if recorder.Code != test.status {
+			t.Fatalf("%s: status = %d, esperado %d", test.name, recorder.Code, test.status)
+		}
+	}
+
+	sinCapacitacion := newTestApp(t, testConfig(map[string]Tenant{
+		"acme": {Name: "acme", Services: []string{"telefonia"}},
+	}))
+	request := requestWithSession(http.MethodGet, "/authorize", nil, signedSession(t, sinCapacitacion, &Session{Identity: &Identity{
+		Subject: "sub", Tenant: &acme, Groups: []string{"acme-todos"},
+	}}))
+	request.Header.Set("X-Original-URI", "/acme/kolibri/")
+	recorder := httptest.NewRecorder()
+	sinCapacitacion.routes().ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("sin capacitacion contratada: status = %d", recorder.Code)
+	}
+}
+
 func TestHealthAndConfigAuthorization(t *testing.T) {
 	app := newTestApp(t, testConfig(map[string]Tenant{"acme": {Name: "acme", Services: []string{"telefonia"}}}))
 	recorder := httptest.NewRecorder()

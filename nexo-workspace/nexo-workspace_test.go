@@ -192,10 +192,20 @@ func TestBootstrapDevuelveCatalogoYEstado(t *testing.T) {
 	for _, entry := range payload.Apps {
 		found[entry.ID] = entry.URL
 	}
-	for _, expected := range []string{"files", "office", "photos", "activity", "teams", "sectores", "airi", "element", "grafana", "voip"} {
+	for _, expected := range []string{
+		"files", "office", "photos", "activity", "teams", "sectores",
+		"forms", "deck", "calendar", "attendance", "airi", "element",
+		"grafana", "voip",
+	} {
 		if _, ok := found[expected]; !ok {
 			t.Fatalf("falta la aplicacion %q en el catalogo", expected)
 		}
+	}
+	if found["attendance"] != "/attendance/" {
+		t.Fatalf("sin empresa Asistencia deberia usar /attendance/, no %q", found["attendance"])
+	}
+	if _, ok := found["capacitacion"]; ok {
+		t.Fatal("sin empresa no debe aparecer Capacitacion (Kolibri es por empresa)")
 	}
 	if found["airi"] != "/airi/" {
 		t.Fatalf("AIRI deberia apuntar a /airi/, no a %q", found["airi"])
@@ -208,10 +218,20 @@ func TestCatalogoIncluyeAppsDeNextcloudYAlias(t *testing.T) {
 	for _, app := range apps {
 		byID[app.ID] = app
 	}
-	for _, id := range []string{"files", "office", "photos", "activity", "teams", "sectores", "airi", "element", "grafana", "voip", "jitsi"} {
+	for _, id := range []string{
+		"files", "office", "photos", "activity", "teams", "sectores",
+		"forms", "deck", "calendar", "attendance", "capacitacion",
+		"airi", "element", "grafana", "voip", "jitsi",
+	} {
 		if _, ok := byID[id]; !ok {
 			t.Fatalf("falta la aplicacion %q en el catalogo", id)
 		}
+	}
+	if byID["attendance"].URL != "/{tenant}/attendance/" {
+		t.Fatalf("la URL de asistencia es inesperada: %q", byID["attendance"].URL)
+	}
+	if !byID["capacitacion"].TenantOnly {
+		t.Fatal("capacitacion deberia marcarse como exclusiva de empresas")
 	}
 	if got := byID["voip"].Aliases; len(got) != 1 || got[0] != "/docs/apps/external/1" {
 		t.Fatalf("el alias de telefonia es inesperado: %v", got)
@@ -259,6 +279,12 @@ func TestCatalogoResuelveRutasPorEmpresa(t *testing.T) {
 	}
 	if acme["airi"] != "/airi/?tenant=acme" {
 		t.Fatalf("AIRI de acme deberia usar el realm de la empresa, no %q", acme["airi"])
+	}
+	if acme["attendance"] != "/acme/attendance/" {
+		t.Fatalf("la asistencia de acme deberia usar /acme/attendance/, no %q", acme["attendance"])
+	}
+	if acme["capacitacion"] != "/acme/kolibri/" {
+		t.Fatalf("la capacitacion de acme deberia usar /acme/kolibri/, no %q", acme["capacitacion"])
 	}
 
 	prefixes := registry.AllowedPrefixes("acme")

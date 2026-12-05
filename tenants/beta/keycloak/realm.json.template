@@ -25,6 +25,9 @@
   ],
   "groups": [
     {
+      "name": "beta-servicio-capacitacion"
+    },
+    {
       "name": "beta-servicio-chat"
     },
     {
@@ -43,6 +46,9 @@
           "manage-users"
         ]
       }
+    },
+    {
+      "name": "beta-todos"
     }
   ],
   "clients": [

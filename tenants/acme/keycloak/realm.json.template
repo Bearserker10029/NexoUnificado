@@ -25,6 +25,9 @@
   ],
   "groups": [
     {
+      "name": "acme-servicio-capacitacion"
+    },
+    {
       "name": "acme-servicio-chat"
     },
     {
@@ -43,6 +46,9 @@
           "manage-users"
         ]
       }
+    },
+    {
+      "name": "acme-todos"
     }
   ],
   "clients": [

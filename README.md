@@ -98,6 +98,12 @@ mismo esquema, IP y puerto:
 | `/voip/` | Telefonía WebRTC | Keycloak; extensión SIP automática |
 | `/airi/` | [Asistente IA con chat y voz en español](docs/asistente-ia/README.md) | Keycloak; habilitación por empresa |
 | `/docs/workspace/` | [Nexo Workspace](docs/nexo-workspace.md), página inicial dentro de Nextcloud: pestañas y pantalla dividida | La sesión ya iniciada de Nextcloud o Keycloak |
+| `/attendance/` o `/<empresa>/attendance/` | [Asistencia](docs/asistencia.md): entrada, descansos, salida y reportes | Keycloak; reportes solo para administradores o RR. HH. |
+| `/<empresa>/kolibri/` | [Capacitación con Kolibri](docs/asistencia.md#capacitación-con-kolibri) | Keycloak y servicio `capacitacion` |
+| `/docs/apps/forms/` | Formularios de Nextcloud | Sesión de Nextcloud |
+| `/docs/apps/deck/` | Tableros de Nextcloud | Sesión de Nextcloud |
+| `/docs/apps/calendar/` | Calendario de Nextcloud | Sesión de Nextcloud |
+| `/docs/apps/files/` | Archivos, incluida la creación de pizarras Whiteboard | Sesión de Nextcloud |
 | `/grafana/` | Monitoreo | Administrador de Grafana |
 | `/keycloak/admin/` | Consola de identidad (proveedor) | Administrador de Keycloak |
 | `/docs/admin-login` | Acceso local de administración de Nextcloud | `NC_ADMIN_USER` |
@@ -124,7 +130,10 @@ Hay tres niveles. El detalle paso a paso está en la sección 6 de [Guia.md](Gui
 
 El proveedor añade la empresa en `tenants/registry.json` y ejecuta
 `python scripts/nexo-tenant.py render` seguido de `docker compose up -d --build`.
-Después crea al administrador de la empresa con `scripts/crear-admin-empresa.sh`.
+Si la empresa ya existía en el volumen de Keycloak, ejecuta también
+`scripts/sincronizar-grupos-empresas.sh` para crear los grupos nuevos (por
+ejemplo `servicio-capacitacion` o `todos`) sin borrar los existentes. Después
+crea al administrador de la empresa con `scripts/crear-admin-empresa.sh`.
 Desde ahí, los sectores y los usuarios se crean en Nextcloud y se sincronizan con
 Keycloak. El administrador de empresa escribe un nombre corto en **Cuentas** (por
 ejemplo, `kent`) y Nextcloud antepone el identificador de la empresa (`acme.kent`).
@@ -246,6 +255,10 @@ Otros documentos técnicos:
 
 - [docs/migracion-go.md](docs/migracion-go.md): migración de `voip-gateway` y
   `assistant` a Go (contrato HTTP, métricas, diferencias, seguridad y reversión).
+- [docs/nexo-workspace.md](docs/nexo-workspace.md): catálogo, seguridad y estado
+  del shell de pestañas.
+- [docs/asistencia.md](docs/asistencia.md): asistencia, reportes, formularios,
+  tableros, calendario, Whiteboard y capacitación con Kolibri.
 - [docs/nginx-cache.md](docs/nginx-cache.md): caché de estáticos en Nginx.
 
 ## Licencias

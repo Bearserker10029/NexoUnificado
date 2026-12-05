@@ -13,7 +13,8 @@
       "services": [
         "chat",
         "telefonia",
-        "videoconferencia"
+        "videoconferencia",
+        "capacitacion"
       ],
       "sectors": [
         {
@@ -39,7 +40,8 @@
       "services": [
         "chat",
         "telefonia",
-        "videoconferencia"
+        "videoconferencia",
+        "capacitacion"
       ]
     }
   ]

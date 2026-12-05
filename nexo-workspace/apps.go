@@ -24,6 +24,9 @@ type AppEntry struct {
 	// OpenInNewTab fuerza abrir la aplicacion en una pestana del navegador en
 	// lugar de incrustarla (sitios que no permiten iframes).
 	OpenInNewTab bool `json:"openInNewTab"`
+	// TenantOnly oculta la aplicacion en el despliegue tradicional de una sola
+	// empresa, donde no existe la ruta /<empresa>/ correspondiente.
+	TenantOnly bool `json:"tenantOnly,omitempty"`
 }
 
 // AppRegistry es el catalogo de aplicaciones que el administrador puede
@@ -47,6 +50,16 @@ func defaultApps() []AppEntry {
 		// Administracion de empresa (nexo_sync): crear sectores y usuarios.
 		// La pagina avisa de "acceso restringido" a quien no administra.
 		{ID: "sectores", Title: "Sectores y usuarios", URL: "/docs/apps/nexo_sync/", Icon: "🏢"},
+		{ID: "forms", Title: "Formularios", URL: "/docs/apps/forms/", Icon: "📋"},
+		{ID: "deck", Title: "Tableros", URL: "/docs/apps/deck/", Icon: "🗂️"},
+		{ID: "calendar", Title: "Calendario", URL: "/docs/apps/calendar/", Icon: "📅"},
+		{ID: "attendance", Title: "Asistencia", URL: "/{tenant}/attendance/", Icon: "⏱️"},
+		// Kolibri se aprovisiona por empresa; en el modo tradicional no existe
+		// una instancia global, asi que se oculta.
+		// Kolibri envia X-Frame-Options: DENY; se abre en una pestana propia en
+		// lugar de incrustarlo en el shell.
+		{ID: "capacitacion", Title: "Capacitación", URL: "/{tenant}/kolibri/", Icon: "🎓",
+			TenantOnly: true, OpenInNewTab: true},
 		{ID: "airi", Title: "AIRI", URL: "/airi/?tenant={tenant}", Icon: "🤖",
 			Aliases: []string{"/airi"}},
 		{ID: "element", Title: "Element", URL: "/{tenant}/element/", Icon: "💬",
@@ -129,6 +142,9 @@ func safeAppURL(value string) bool {
 func (r *AppRegistry) List(tenant string) []AppEntry {
 	apps := make([]AppEntry, 0, len(r.apps))
 	for _, app := range r.apps {
+		if app.TenantOnly && strings.TrimSpace(tenant) == "" {
+			continue
+		}
 		app.URL = resolveTenant(app.URL, tenant)
 		apps = append(apps, app)
 	}
@@ -151,6 +167,9 @@ func (r *AppRegistry) ByID(id string) (AppEntry, bool) {
 func (r *AppRegistry) AllowedPrefixes(tenant string) []string {
 	prefixes := make([]string, 0, len(r.apps)*2)
 	for _, app := range r.apps {
+		if app.TenantOnly && strings.TrimSpace(tenant) == "" {
+			continue
+		}
 		resolved := resolveTenant(app.URL, tenant)
 		prefixes = append(prefixes, resolved)
 		// Una app puede llevar query (AIRI: /airi/?tenant=acme). La pestana

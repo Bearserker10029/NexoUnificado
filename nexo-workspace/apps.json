@@ -38,6 +38,38 @@
       "icon": "🏢"
     },
     {
+      "id": "forms",
+      "title": "Formularios",
+      "url": "/docs/apps/forms/",
+      "icon": "📋"
+    },
+    {
+      "id": "deck",
+      "title": "Tableros",
+      "url": "/docs/apps/deck/",
+      "icon": "🗂️"
+    },
+    {
+      "id": "calendar",
+      "title": "Calendario",
+      "url": "/docs/apps/calendar/",
+      "icon": "📅"
+    },
+    {
+      "id": "attendance",
+      "title": "Asistencia",
+      "url": "/{tenant}/attendance/",
+      "icon": "⏱️"
+    },
+    {
+      "id": "capacitacion",
+      "title": "Capacitación",
+      "url": "/{tenant}/kolibri/",
+      "icon": "🎓",
+      "tenantOnly": true,
+      "openInNewTab": true
+    },
+    {
       "id": "airi",
       "title": "AIRI",
       "url": "/airi/?tenant={tenant}",

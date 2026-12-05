@@ -11,7 +11,7 @@ for template in /opt/keycloak/nexo/tenants/*/keycloak/realm.json.template; do
   [ -f "$template" ] || continue
   tenant=$(basename "$(dirname "$(dirname "$template")")")
   realm="nexo-$tenant"
-  groups=$(sed -n "s/^[[:space:]]*\"name\": \"\($tenant-\(administradores\|servicio-[a-z0-9-]*\)\)\".*$/\1/p" "$template")
+  groups=$(sed -n "s/^[[:space:]]*\"name\": \"\($tenant-\(administradores\|servicio-[a-z0-9-]*\|todos\)\)\".*$/\1/p" "$template")
   for group in $groups; do
     existing=$(kcadm get groups -r "$realm" -q "search=$group" -q exact=true --fields name --format csv --noquotes)
     if [ "$existing" != "$group" ]; then

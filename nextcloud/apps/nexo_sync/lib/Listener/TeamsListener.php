@@ -78,16 +78,16 @@ class TeamsListener implements IEventListener {
             return null;
         }
         foreach ($this->groups->getUserGroupIds($user) as $gid) {
-            if (preg_match('/^([a-z][a-z0-9-]*?)-(?:area-.+|servicio-[a-z0-9-]+|administradores)$/', $gid, $m)) {
+            if (preg_match('/^([a-z][a-z0-9-]*?)-(?:area-.+|servicio-[a-z0-9-]+|administradores|todos)$/', $gid, $m)) {
                 return $m[1];
             }
         }
         return null;
     }
 
-    /** Tenant de un gid de grupo nexo (empresa-area-*, empresa-servicio-*, empresa-administradores). */
+    /** Tenant de un gid de grupo nexo (empresa-area-*, empresa-servicio-*, empresa-administradores, empresa-todos). */
     private function tenantOfGroup(string $gid): ?string {
-        return preg_match('/^([a-z][a-z0-9-]*?)-(?:area-.+|servicio-[a-z0-9-]+|administradores)$/', $gid, $m)
+        return preg_match('/^([a-z][a-z0-9-]*?)-(?:area-.+|servicio-[a-z0-9-]+|administradores|todos)$/', $gid, $m)
             ? $m[1]
             : null;
     }

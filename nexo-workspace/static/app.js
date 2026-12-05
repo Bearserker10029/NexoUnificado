@@ -144,6 +144,13 @@
         return;
       }
       if (resolved.action === 'self') { return; }
+      var app = appById(resolved.appId);
+      if (app && app.openInNewTab) {
+        // Aplicaciones que no permiten iframes (X-Frame-Options: DENY), como
+        // Kolibri, se abren en una pestana propia con la sesion ya iniciada.
+        window.open(resolved.url, '_blank', 'noopener');
+        return;
+      }
       openTabModel({
         id: uuid(),
         appId: resolved.appId,
@@ -560,7 +567,18 @@
     return true;
   }
 
+  function appById(id) {
+    for (var index = 0; index < apps.length; index += 1) {
+      if (apps[index].id === id) { return apps[index]; }
+    }
+    return null;
+  }
+
   function openApp(app) {
+    if (app.openInNewTab) {
+      window.open(app.url, '_blank', 'noopener');
+      return;
+    }
     openTabModel({
       id: uuid(),
       appId: app.id,
