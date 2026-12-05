@@ -237,6 +237,20 @@
     return { ok: true, enabled: true };
   }
 
+  /* Pone una pestana en un lado de la vista dividida ('primary' o
+     'secondary'). Si ya estaba en el otro, los lados se intercambian. */
+  function setPane(model, side, id) {
+    if (!model.split.enabled || !findTab(model, id)) { return false; }
+    var primary = side === 'primary';
+    if (!primary && side !== 'secondary') { return false; }
+    var current = primary ? model.activeTab : model.secondTab;
+    var other = primary ? model.secondTab : model.activeTab;
+    if (id === other) { other = current; }
+    model.activeTab = primary ? id : other;
+    model.secondTab = primary ? other : id;
+    return true;
+  }
+
   function setOrientation(model, orientation) {
     if (ORIENTATIONS.indexOf(orientation) < 0) { return false; }
     model.split.orientation = orientation;
@@ -368,6 +382,7 @@
     activate: activate,
     closeTab: closeTab,
     toggleSplit: toggleSplit,
+    setPane: setPane,
     setOrientation: setOrientation,
     reorder: reorder,
     clampRatio: clampRatio,

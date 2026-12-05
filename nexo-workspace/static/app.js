@@ -34,6 +34,11 @@
     workspace: document.getElementById('workspace'),
     home: document.getElementById('home'),
     splitToggle: document.getElementById('split-toggle'),
+    splitPickers: document.getElementById('split-pickers'),
+    pickPrimary: document.getElementById('pick-primary'),
+    pickSecondary: document.getElementById('pick-secondary'),
+    labelPrimary: document.getElementById('label-primary'),
+    labelSecondary: document.getElementById('label-secondary'),
     orientationToggle: document.getElementById('orientation-toggle'),
     status: document.getElementById('status')
   };
@@ -558,6 +563,60 @@
     el.splitToggle.setAttribute('aria-pressed', model.split.enabled ? 'true' : 'false');
     el.splitToggle.textContent = model.split.enabled ? 'Unir' : 'Dividir';
     el.orientationToggle.textContent = model.split.orientation === 'vertical' ? 'Uno sobre otro' : 'Lado a lado';
+    renderPickers(homeShown);
+  }
+
+  // Un selector por lado: lista las aplicaciones abiertas y las que se pueden
+  // abrir directamente ahi.
+  function renderPickers(homeShown) {
+    var visible = !homeShown && model.split.enabled && model.secondTab !== '';
+    el.splitPickers.hidden = !visible;
+    if (!visible) { return; }
+    var stacked = model.split.orientation === 'vertical';
+    el.labelPrimary.textContent = stacked ? 'Arriba' : 'Izquierda';
+    el.labelSecondary.textContent = stacked ? 'Abajo' : 'Derecha';
+    fillPicker(el.pickPrimary, model.activeTab);
+    fillPicker(el.pickSecondary, model.secondTab);
+  }
+
+  function fillPicker(select, selected) {
+    select.textContent = '';
+    var openIds = {};
+    var opened = document.createElement('optgroup');
+    opened.label = 'Abiertas';
+    model.tabs.forEach(function (tab) {
+      openIds[tab.appId] = true;
+      opened.appendChild(new Option(tab.title || tab.appId || 'Aplicacion', 'tab:' + tab.id));
+    });
+    select.appendChild(opened);
+    var others = document.createElement('optgroup');
+    others.label = 'Abrir otra';
+    apps.forEach(function (app) {
+      if (openIds[app.id] || app.openInNewTab) { return; }
+      others.appendChild(new Option(app.title, 'app:' + app.id));
+    });
+    if (others.children.length) { select.appendChild(others); }
+    select.value = 'tab:' + selected;
+  }
+
+  function pickPane(side, value) {
+    var kind = value.slice(0, 4);
+    var id = value.slice(4);
+    if (kind === 'app:') {
+      var app = appById(id);
+      if (!app) { return; }
+      var primary = model.activeTab;
+      var secondary = model.secondTab;
+      var tab = { id: uuid(), appId: app.id, url: app.url, title: app.title };
+      if (!openTabModel(tab)) { renderAll(); return; }
+      // Abrir cambia el panel principal: se repone lo que habia en cada lado.
+      model.activeTab = primary;
+      model.secondTab = secondary;
+      id = tab.id;
+    }
+    State.setPane(model, side, id);
+    renderAll();
+    persist();
   }
 
   function moveFocus(index, step) {
@@ -711,6 +770,8 @@
 
   el.splitToggle.addEventListener('click', toggleSplit);
   el.orientationToggle.addEventListener('click', toggleOrientation);
+  el.pickPrimary.addEventListener('change', function () { pickPane('primary', el.pickPrimary.value); });
+  el.pickSecondary.addEventListener('change', function () { pickPane('secondary', el.pickSecondary.value); });
 
   el.divider.addEventListener('pointerdown', onDividerDown);
   el.divider.addEventListener('pointermove', onDividerMove);

@@ -91,6 +91,15 @@ body {
   border-left: 1px solid var(--border);
 }
 
+.split-pickers { display: flex; align-items: center; gap: 8px; }
+.split-pickers[hidden] { display: none; }
+.split-picker { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--fg); }
+.split-picker select {
+  max-width: 150px; font: inherit; color: var(--fg); background: var(--bg-soft);
+  border: 1px solid var(--accent); border-radius: 6px; padding: 2px 4px;
+}
+.split-picker option, .split-picker optgroup { color: var(--fg); background: var(--bg-soft); }
+
 .tabbar__actions .topbar__button {
   padding: 4px 9px;
   font-size: 12px;
@@ -306,12 +315,14 @@ body {
   .panes.is-split .divider {
     display: none;
   }
-  .panes.is-split .pane--primary {
+  .panes.is-split[data-orientation] .pane--primary {
     width: 100%;
     height: 100%;
   }
   .topbar__user { display: none; }
   .topbar__title { font-size: 13px; }
+  .split-picker--secondary, .split-picker span { display: none; }
+  .split-picker select { max-width: 100px; }
   .tabbar__actions { gap: 4px; padding: 0 5px; }
   .tabbar__actions .topbar__button { padding: 4px 6px; font-size: 11px; }
 }

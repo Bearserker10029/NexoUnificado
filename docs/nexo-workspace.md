@@ -297,6 +297,13 @@ como siempre: abrir en otra pestaña con Ctrl o clic central y los enlaces
 escritos o compartidos directamente. Capacitación también se abre
 dentro.
 
+### Elegir qué se ve en cada lado
+
+Con la pantalla dividida aparecen dos selectores, **Izquierda** y **Derecha**
+(o **Arriba** y **Abajo**). Cada uno lista las aplicaciones abiertas y, en
+*Abrir otra*, las del catálogo que aún no lo están. Elegir la que está en el
+otro lado los intercambia. En pantallas estrechas solo queda el principal.
+
 ## 5. Agregar una aplicación al menú
 
 El **menú visible es siempre el de Nextcloud** (la rejilla del topbar): cada

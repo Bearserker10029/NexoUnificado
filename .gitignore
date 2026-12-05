@@ -24,3 +24,6 @@ __pycache__/
 # Nexo Workspace (estado local cuando se ejecuta fuera de Docker)
 nexo-workspace/data/
 
+
+# Salidas de docker compose: no versionar
+compose-*.log

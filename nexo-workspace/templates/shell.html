@@ -11,6 +11,12 @@
 <div class="tabbar">
   <nav id="tabstrip" class="tabstrip" role="tablist" aria-label="Aplicaciones abiertas"></nav>
   <div class="tabbar__actions">
+    <div id="split-pickers" class="split-pickers" hidden>
+      <label class="split-picker"><span id="label-primary">Izquierda</span>
+        <select id="pick-primary"></select></label>
+      <label class="split-picker split-picker--secondary"><span id="label-secondary">Derecha</span>
+        <select id="pick-secondary"></select></label>
+    </div>
     <button id="split-toggle" class="topbar__button" type="button" aria-pressed="false">Dividir</button>
     <button id="orientation-toggle" class="topbar__button" type="button">Lado a lado</button>
   </div>
