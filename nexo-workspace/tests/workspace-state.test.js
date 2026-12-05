@@ -297,3 +297,26 @@ test('restaurar un estado viejo limpia el loginToken guardado', () => {
   }, 24);
   assert.equal(model.tabs[0].url, '/acme/element/#/home');
 });
+
+test('solo admite rutas del mismo origen en ?abrir=', () => {
+  const origin = 'https://nexo.test';
+  assert.equal(State.requestedPath('?abrir=%2Fdocs%2Fapps%2Ffiles%2F', origin), '/docs/apps/files/');
+  assert.equal(State.requestedPath('?abrir=%2F%2Fevil.test%2Fx', origin), '');
+  assert.equal(State.requestedPath('?abrir=https%3A%2F%2Fevil.test', origin), '');
+  assert.equal(State.requestedPath('?otro=1', origin), '');
+});
+
+test('cada lado de la vista dividida se elige y se intercambia', () => {
+  const model = State.emptyModel();
+  ['a', 'b', 'c'].forEach((id) => State.openTab(model, { id: id, appId: id, url: '/' + id }, 24));
+  assert.equal(State.setPane(model, 'primary', 'a'), false);
+  State.toggleSplit(model);
+  State.setPane(model, 'primary', 'a');
+  State.setPane(model, 'secondary', 'b');
+  assert.deepEqual([model.activeTab, model.secondTab], ['a', 'b']);
+  State.setPane(model, 'primary', 'b');
+  assert.deepEqual([model.activeTab, model.secondTab], ['b', 'a']);
+  State.setPane(model, 'secondary', 'c');
+  assert.deepEqual([model.activeTab, model.secondTab], ['b', 'c']);
+  assert.equal(State.setPane(model, 'secondary', 'no-existe'), false);
+});

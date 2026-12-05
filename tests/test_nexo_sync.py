@@ -32,6 +32,29 @@ class NexoSyncTest(unittest.TestCase):
         self.assertIn("$this->tenantOfGroup($id) === $tenant", listener)
         self.assertIn("$event->setResults($results)", listener)
 
+    def test_el_servidor_bloquea_compartir_entre_empresas(self):
+        application = (APP / "lib/AppInfo/Application.php").read_text(encoding="utf-8")
+        for registro in ("BeforeShareCreatedEvent::class, ShareIsolationListener::class",
+                         "AclCreatedEvent::class, DeckIsolationListener::class",
+                         "CalendarShareUpdatedEvent::class, DavIsolationListener::class",
+                         "AddressBookShareUpdatedEvent::class, DavIsolationListener::class",
+                         "registerMiddleware(IsolationMiddleware::class, true)"):
+            self.assertIn(registro, application)
+        share = (APP / "lib/Listener/ShareIsolationListener.php").read_text(encoding="utf-8")
+        self.assertIn("$event->stopPropagation()", share)
+        deck = (APP / "lib/Listener/DeckIsolationListener.php").read_text(encoding="utf-8")
+        self.assertIn("->delete($acl)", deck)
+
+    def test_las_alianzas_requieren_aceptacion_y_se_pueden_revocar(self):
+        service = (APP / "lib/Service/Alliances.php").read_text(encoding="utf-8")
+        controller = (APP / "lib/Controller/AllianceController.php").read_text(encoding="utf-8")
+        template = (APP / "templates/main.php").read_text(encoding="utf-8")
+        self.assertIn("$alliance['requestedBy'] === $tenant", service)
+        self.assertIn("?->delete()", service)
+        self.assertIn("Application::tenantOf($this->groups, $user)", controller)
+        self.assertNotIn("NoCSRFRequired", controller)
+        self.assertIn("Alianzas entre empresas", template)
+
     def test_modo_seleccionado_se_conserva_y_normaliza_ids_numericos(self):
         controller = (APP / "lib/Controller/PageController.php").read_text(encoding="utf-8")
         self.assertIn("'assistant_mode_' . $tenant, $mode", controller)
