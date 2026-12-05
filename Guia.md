@@ -303,6 +303,51 @@ Nextcloud, Matrix y la extensión de telefonía se aprovisionan en el primer acc
 No crees cuentas independientes dentro de Element o Asterisk. Las identidades y el
 directorio Matrix están separados por empresa.
 
+### 6.7 Alianzas entre empresas
+
+Por defecto nadie puede compartir con personas de otra empresa. Para permitirlo,
+en Nextcloud, **Sectores y usuarios → Alianzas entre empresas** (solo
+administradores de empresa):
+
+1. Un administrador solicita la alianza.
+2. El administrador de la otra empresa la acepta o la rechaza.
+3. Cada administrador elige a las personas de su empresa que participan.
+4. Esas personas comparten archivos, tableros, calendarios y formularios con el
+   grupo `Alianza A · B`.
+
+Cualquiera de los dos puede revocarla; se pierde el acceso a lo compartido por
+ese grupo. Asistencia y Capacitación nunca se comparten. Límites y detalle:
+[docs/alianzas.md](docs/alianzas.md).
+
+### 6.8 Capacitación
+
+Disponible en `https://TU_IP:8443/<empresa>/training/` y en el menú, si la empresa
+contrató `capacitacion`. Publican el administrador de la empresa y los sectores
+de Recursos Humanos.
+
+1. Publica la capacitación con título, descripción y un archivo o enlace
+   `https://`. En *Áreas* escribe los sectores sin prefijo (`ventas`), o déjalo
+   vacío para toda la empresa.
+2. Si quieres, usa **Añadir lección**: cada una se habilita al terminar la anterior.
+3. Si quieres, usa **Añadir examen**, con nota mínima, intentos y temporizador.
+   Guardar cambios en un examen borra notas, intentos y completadas.
+4. Revisa el avance o descarga el reporte CSV. Solo aparecen las personas que ya
+   entraron alguna vez a Capacitación.
+
+Formatos admitidos, reglas y respaldo: [docs/capacitacion.md](docs/capacitacion.md).
+
+### 6.9 Pestañas y pantalla dividida
+
+El espacio de trabajo (`/docs/workspace/`) abre cada aplicación del menú en una
+pestaña. Con dos o más pestañas, **Dividir** muestra dos aplicaciones a la vez:
+
+- Los selectores **Izquierda** y **Derecha** (o **Arriba** y **Abajo**) eligen
+  qué se ve en cada lado, entre las abiertas o en **Abrir otra**.
+- Elegir la aplicación que está en el otro lado las intercambia.
+- **Unir** vuelve a una sola vista. En pantallas estrechas se ve un solo panel.
+
+Más detalle: [docs/nexo-workspace.md](docs/nexo-workspace.md).
+
 ## 7. Primer acceso y configuración de Chat
 
 Accesos del laboratorio:

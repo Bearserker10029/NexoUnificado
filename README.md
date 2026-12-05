@@ -223,6 +223,11 @@ scroll. La barra de pestañas está siempre visible y los botones de dividir y
 orientación viven en ella. Al entrar se restaura una sola vista; el split solo
 se activa manualmente.
 
+Con la pantalla dividida, los selectores **Izquierda** y **Derecha** (o
+**Arriba** y **Abajo**) permiten elegir qué aplicación se ve en cada lado, entre
+las abiertas o abriendo otra del catálogo. Elegir la del otro lado las
+intercambia.
+
 El catálogo de aplicaciones se edita en `nexo-workspace/apps.json`; el estado
 de las pestañas se guarda por usuario en el volumen `workspace_data`
 (`/data/workspace-state.json`). Despliegue, seguridad y procedimiento de
@@ -270,14 +275,18 @@ Otros documentos técnicos:
   del shell de pestañas.
 - [docs/asistencia.md](docs/asistencia.md): asistencia, reportes, formularios,
   tableros, calendario y Whiteboard.
-- [docs/capacitacion.md](docs/capacitacion.md): publicación de capacitaciones y avance.
+- [docs/capacitacion.md](docs/capacitacion.md): publicación de capacitaciones,
+  lecciones, exámenes, avance y reporte.
+- [docs/alianzas.md](docs/alianzas.md): colaboración entre empresas.
+- [docs/panel-proveedor.md](docs/panel-proveedor.md): alta de administradores de empresa.
+- [docs/enfoque-mype.md](docs/enfoque-mype.md): enfoque en micro y pequeñas empresas.
 - [docs/nginx-cache.md](docs/nginx-cache.md): caché de estáticos en Nginx.
 
 ## Licencias
 
-El código propio de NexoUnificado (`nexo-workspace`, las apps de Nextcloud
-`nexo_sync` y `nexo_workspace`, `voip-gateway`, `assistant` y los scripts) se
-distribuye bajo **Apache-2.0** (archivo `LICENSE` en la raíz). Las apps que
+El código propio de NexoUnificado (`nexo-workspace`, `training`, `attendance`,
+las apps de Nextcloud `nexo_sync` y `nexo_workspace`, `voip-gateway`,
+`assistant` y los scripts) se distribuye bajo **Apache-2.0** (archivo `LICENSE` en la raíz). Las apps que
 se cargan dentro de Nextcloud declaran **AGPLv3+** en su `info.xml`, por la
 convención del ecosistema de apps de Nextcloud.
 
