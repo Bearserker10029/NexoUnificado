@@ -174,9 +174,16 @@ SITES_JSON=$(cat <<'JSON'
 JSON
 )
 
-echo "Escribiendo las 7 entradas en la appconfig de External Sites..."
-occ config:app:set external sites --value="$SITES_JSON"
-occ config:app:set external max_site --value=7
+# En multiempresa no se escribe: al repetirse solo esta tarea (por ejemplo,
+# "docker compose up" de un servicio que depende de ella) borraria las entradas
+# por empresa, y con ellas Capacitacion y el Asistente de cada una.
+if [ "${NEXO_MULTIEMPRESA:-}" = "1" ]; then
+  echo "Multiempresa: el menu por empresa lo escribe nextcloud-tenants-init."
+else
+  echo "Escribiendo las 7 entradas en la appconfig de External Sites..."
+  occ config:app:set external sites --value="$SITES_JSON"
+  occ config:app:set external max_site --value=7
+fi
 
 # Pagina inicial: el espacio de trabajo en su URL canonica (/docs/workspace/
 # sirve el topbar de Nextcloud en primer nivel y el shell como iframe).
@@ -185,6 +192,8 @@ occ config:app:set external max_site --value=7
 # login OIDC.
 occ config:app:set core defaultpage --value="/docs/workspace/"
 
-echo "Menu unificado poblado (Telefonía, Videoconferencia, Chat, Monitoreo, Asistente IA, Espacio de trabajo, Asistencia)."
-echo "Monitoreo queda restringido al grupo 'admin'. Para reasignar grupos sin"
-echo "reiniciar nada, usa ./nextcloud/poblar-menu.sh desde el host."
+if [ "${NEXO_MULTIEMPRESA:-}" != "1" ]; then
+  echo "Menu unificado poblado (Telefonía, Videoconferencia, Chat, Monitoreo, Asistente IA, Espacio de trabajo, Asistencia)."
+  echo "Monitoreo queda restringido al grupo 'admin'. Para reasignar grupos sin"
+  echo "reiniciar nada, usa ./nextcloud/poblar-menu.sh desde el host."
+fi

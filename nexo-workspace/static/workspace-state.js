@@ -277,6 +277,20 @@
     return base + (base.indexOf('?') >= 0 ? '&' : '?') + query + hash;
   }
 
+  /* Ruta pedida con ?abrir=<ruta>. Solo se admiten rutas del mismo origen. */
+  function requestedPath(search, origin) {
+    var prefix = '?abrir=';
+    if (typeof search !== 'string' || search.indexOf(prefix) !== 0) { return ''; }
+    try {
+      var value = decodeURIComponent(search.slice(prefix.length));
+      var parsed = new URL(value, origin);
+      if (value.charAt(0) !== '/' || parsed.origin !== origin) { return ''; }
+      return parsed.pathname + parsed.search + parsed.hash;
+    } catch (error) {
+      return '';
+    }
+  }
+
   /* Traduce la entrada pulsada en el menu de aplicaciones de Nextcloud a la
      pestana que debe abrir el shell. Devuelve:
        { action: 'open', appId, title, url }  -> abrir o reutilizar la pestana
@@ -359,6 +373,7 @@
     clampRatio: clampRatio,
     stripOneTimeParams: stripOneTimeParams,
     findTab: findTab,
-    resolveMenuApp: resolveMenuApp
+    resolveMenuApp: resolveMenuApp,
+    requestedPath: requestedPath
   };
 }));

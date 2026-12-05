@@ -56,6 +56,7 @@ func main() {
 			log.Fatal(err)
 		}
 	}()
+	go app.seedProviderAccount(stop)
 	<-stop.Done()
 	shutdown, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()

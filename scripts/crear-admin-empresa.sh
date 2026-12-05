@@ -1,7 +1,7 @@
 #!/bin/sh
 # Alta del administrador de una empresa (lo ejecuta el administrador del proveedor).
 #
-#   docker exec -i -e TENANT=acme -e ADMIN_USER=admin.acme \
+#   docker exec -i -e TENANT=acme -e ADMIN_USER=acme.admin \
 #     -e ADMIN_EMAIL=admin@acme.test -e ADMIN_PASSWORD='Temporal#2026' \
 #     nexo-keycloak sh -s < scripts/crear-admin-empresa.sh
 #
@@ -9,6 +9,10 @@
 # <TENANT>-administradores y a los servicios contratados. Es idempotente.
 set -eu
 : "${TENANT:?}" "${ADMIN_USER:?}" "${ADMIN_EMAIL:?}" "${ADMIN_PASSWORD:?}"
+case "$ADMIN_USER" in
+  "$TENANT".?*|"$TENANT"_?*|"$TENANT"-?*) ;;
+  *) echo "ADMIN_USER debe empezar por \"$TENANT.\" (por ejemplo, $TENANT.admin)." >&2; exit 1 ;;
+esac
 realm="nexo-$TENANT"
 config=$(mktemp)
 trap 'rm -f "$config"' EXIT

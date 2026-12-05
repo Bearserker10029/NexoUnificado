@@ -8,6 +8,7 @@ use OCA\NexoSync\Service\Gateway;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\IGroupManager;
+use OCP\IRequest;
 use OCP\IUserSession;
 use OCP\User\Events\BeforeUserCreatedEvent;
 
@@ -16,6 +17,7 @@ class UserCreationPolicyListener implements IEventListener {
 	public function __construct(
 		private IUserSession $session,
 		private IGroupManager $groups,
+		private IRequest $request,
 	) {
 	}
 
@@ -26,6 +28,16 @@ class UserCreationPolicyListener implements IEventListener {
 
 		$creator = $this->session->getUser();
 		$tenant = $creator === null ? null : Application::tenantOf($this->groups, $creator);
+		if ($tenant === null) {
+			// El administrador de la plataforma elige la empresa con los grupos del alta.
+			foreach ($creator === null ? [] : (array)$this->request->getParam('groups', []) as $gid) {
+				$chosen = is_string($gid) ? Gateway::tenantOfGroup($gid) : null;
+				if ($chosen !== null && $chosen !== 'nexo') {
+					$tenant = $chosen;
+					break;
+				}
+			}
+		}
 		if ($tenant === null) {
 			return;
 		}

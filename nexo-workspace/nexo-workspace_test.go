@@ -205,7 +205,7 @@ func TestBootstrapDevuelveCatalogoYEstado(t *testing.T) {
 		t.Fatalf("sin empresa Asistencia deberia usar /attendance/, no %q", found["attendance"])
 	}
 	if _, ok := found["capacitacion"]; ok {
-		t.Fatal("sin empresa no debe aparecer Capacitacion (Kolibri es por empresa)")
+		t.Fatal("sin empresa no debe aparecer Capacitacion (es por empresa)")
 	}
 	if found["airi"] != "/airi/" {
 		t.Fatalf("AIRI deberia apuntar a /airi/, no a %q", found["airi"])
@@ -283,8 +283,8 @@ func TestCatalogoResuelveRutasPorEmpresa(t *testing.T) {
 	if acme["attendance"] != "/acme/attendance/" {
 		t.Fatalf("la asistencia de acme deberia usar /acme/attendance/, no %q", acme["attendance"])
 	}
-	if acme["capacitacion"] != "/acme/kolibri/" {
-		t.Fatalf("la capacitacion de acme deberia usar /acme/kolibri/, no %q", acme["capacitacion"])
+	if acme["capacitacion"] != "/acme/training/" {
+		t.Fatalf("la capacitacion de acme deberia usar /acme/training/, no %q", acme["capacitacion"])
 	}
 
 	prefixes := registry.AllowedPrefixes("acme")

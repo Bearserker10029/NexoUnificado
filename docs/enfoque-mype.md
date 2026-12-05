@@ -13,7 +13,7 @@ plataforma de comunicación y colaboración para micro y pequeñas empresas.
 | Llamadas entre empresas | Asterisk (`9 + extensión`) | Aún no depende de las alianzas |
 | Archivos, tableros, pizarra, formularios, calendario | Nextcloud | Colaboración probada en tableros; pizarra probada a nivel de servidor |
 | Asistencia | `nexo-attendance` ([detalle](asistencia.md)) | Operativo; reporte para administradores y, a futuro, Recursos Humanos |
-| Capacitación | Kolibri por empresa | Pendiente: configuración inicial y cuentas propias (sin acceso único) |
+| Capacitación | `nexo-training` ([detalle](capacitacion.md)) | Operativo; falta probar con usuarios reales |
 | Colaboración entre empresas | [Alianzas](alianzas.md) | Archivos, tableros, calendarios y formularios |
 
 ## Criterio técnico: Go para el código propio
@@ -24,7 +24,7 @@ pequeñas y menor consumo de memoria. La migración de `voip-gateway` y
 
 - El código nuevo de servicios y herramientas se escribe en Go.
 - Las extensiones de Nextcloud siguen en PHP, que es lo que admite la plataforma.
-- Los productos de terceros (Synapse, Kolibri) conservan su lenguaje.
+- Los productos de terceros (Synapse, Jitsi) conservan su lenguaje.
 
 Python propio que queda:
 
@@ -38,7 +38,6 @@ Python propio que queda:
 
 ## Pendientes antes de ofrecerlo a una empresa
 
-- Completar la configuración inicial de Kolibri en cada empresa.
 - Crear el administrador de cada empresa (BETA no tiene).
 - Sustituir el certificado autofirmado por uno válido.
 - Conectar las llamadas entre empresas con las alianzas.

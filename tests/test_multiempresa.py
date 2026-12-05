@@ -125,18 +125,10 @@ class MultiempresaEstatico(unittest.TestCase):
             nginx = (ROOT / f"tenants/nginx/tenant-{name}.conf").read_text(encoding="utf-8")
             self.assertIn(f"location /{name}/attendance/", nginx)
             self.assertIn("proxy_pass http://nexo-attendance:8080/;", nginx)
-            self.assertIn(f"location /{name}/kolibri/", nginx)
-            self.assertIn(f"location /{name}/kolibri-zip/", nginx)
-            # Kolibri espera el prefijo en la URL: proxy_pass no debe recortarlo.
-            self.assertIn(f"proxy_pass http://kolibri-{name}:8080;", nginx)
-            self.assertIn(f"proxy_pass http://kolibri-{name}:8081;", nginx)
-            self.assertNotIn(f"proxy_pass http://kolibri-{name}:8080/;", nginx)
-            kolibri = self.compose["services"][f"kolibri-{name}"]
-            self.assertIn(f"/{name}/kolibri/", kolibri["healthcheck"]["test"][-1])
-            self.assertEqual(kolibri["image"], "ghcr.io/learningequality/kolibri:0.19.5")
-            self.assertIn(f"kolibri_{name}_data:/kolibri", kolibri["volumes"])
-            self.assertEqual(kolibri["environment"]["KOLIBRI_URL_PATH_PREFIX"], f"/{name}/kolibri/")
-            self.assertEqual(kolibri["environment"]["KOLIBRI_ZIP_CONTENT_URL_PATH_PREFIX"], f"/{name}/kolibri-zip/")
+            self.assertIn(f"location /{name}/training/", nginx)
+            self.assertIn("proxy_pass http://nexo-training:8080/;", nginx)
+            self.assertNotIn("kolibri", nginx)
+            self.assertNotIn(f"kolibri-{name}", self.compose["services"])
 
     def test_proxy_conserva_base_e_incluye_empresas(self):
         nginx = (ROOT / "nginx/conf.d/default.conf").read_text(encoding="utf-8")

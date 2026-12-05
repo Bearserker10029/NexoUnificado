@@ -64,10 +64,9 @@
     {
       "id": "capacitacion",
       "title": "Capacitación",
-      "url": "/{tenant}/kolibri/",
+      "url": "/{tenant}/training/",
       "icon": "🎓",
-      "tenantOnly": true,
-      "openInNewTab": true
+      "tenantOnly": true
     },
     {
       "id": "airi",

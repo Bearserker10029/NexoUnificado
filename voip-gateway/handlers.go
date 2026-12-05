@@ -28,7 +28,8 @@ var (
 	statePattern      = regexp.MustCompile(`^[A-Za-z0-9_-]{32}$`)
 	usernamePattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 	identifierPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
-	authorizePattern  = regexp.MustCompile(`^/([a-z][a-z0-9-]{1,30})/(jitsi|attendance|kolibri(?:-zip)?)(?:/|$)`)
+	authorizePattern  = regexp.MustCompile(`^/([a-z][a-z0-9-]{1,30})/(jitsi|attendance|training)(?:/|$)`)
+	localPathPattern  = regexp.MustCompile(`^/([A-Za-z0-9_-][A-Za-z0-9_?&=./%-]*)?$`)
 	tenantNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}$`)
 )
 
@@ -75,6 +76,8 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /internal/sync", a.internalSync)
 	mux.HandleFunc("GET /authorize", a.authorize)
 	mux.HandleFunc("GET /config.json", a.voipConfig)
+	mux.HandleFunc("GET /proveedor/{$}", a.providerAdminPanel)
+	mux.HandleFunc("POST /proveedor/{$}", a.providerAdminPanel)
 	mux.HandleFunc("GET /{tenant}/login", a.tenantLogin)
 	mux.HandleFunc("GET /{tenant}/callback", a.tenantCallback)
 	mux.HandleFunc("GET /{tenant}/empresa/", a.companyAdmin)
@@ -153,6 +156,10 @@ func (a *App) startLogin(w http.ResponseWriter, r *http.Request, tenant *string)
 	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
 	next := r.URL.Query().Get("next")
 	adminURL := ""
+	if tenant == nil && next != "" && !localPathPattern.MatchString(next) {
+		writeError(w, http.StatusBadRequest, "Destino de retorno inválido")
+		return
+	}
 	if tenant != nil {
 		adminURL = "/voip-sso/" + *tenant + "/empresa/"
 		if next != "" && next != adminURL {
@@ -423,6 +430,12 @@ func (a *App) companyAdmin(w http.ResponseWriter, r *http.Request) {
 				abort(w, http.StatusBadRequest, "Completa todos los datos y usa una contraseña temporal de 8 a 128 caracteres.")
 				return
 			}
+			if !hasTenantPrefix(tenant, strings.ToLower(fields["username"])) {
+				session.AddFlash("error", "El usuario debe empezar por «"+tenant+".», por ejemplo "+tenant+".nombre.")
+				a.saveSession(w, session)
+				http.Redirect(w, r, path, http.StatusSeeOther)
+				return
+			}
 			payload := map[string]any{
 				"username":    fields["username"],
 				"firstName":   fields["firstName"],
@@ -676,7 +689,7 @@ func (a *App) internalSync(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 		return
 	case "ensure_user":
-		if !strings.HasPrefix(username, tenant) {
+		if !hasTenantPrefix(tenant, username) {
 			writeError(w, http.StatusBadRequest,
 				fmt.Sprintf("El usuario debe empezar por el prefijo de la empresa (%s)", tenant))
 			return
@@ -901,7 +914,7 @@ func (a *App) authorize(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-	case "kolibri", "kolibri-zip":
+	case "training":
 		if !containsString(tenantData.Services, "capacitacion") ||
 			!(containsString(identity.Groups, tenant+"-servicio-capacitacion") ||
 				containsString(identity.Groups, tenant+"-todos") ||

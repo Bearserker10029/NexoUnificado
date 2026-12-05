@@ -8,6 +8,7 @@ use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
+use OCP\Util;
 
 class Application extends App implements IBootstrap {
     public const APP_ID = 'nexo_workspace';
@@ -23,5 +24,7 @@ class Application extends App implements IBootstrap {
     }
 
     public function boot(IBootContext $context): void {
+        // Desde cualquier pagina de Nextcloud, el menu abre en el espacio de trabajo.
+        Util::addScript(self::APP_ID, 'menu');
     }
 }

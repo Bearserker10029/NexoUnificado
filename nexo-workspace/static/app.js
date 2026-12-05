@@ -146,8 +146,8 @@
       if (resolved.action === 'self') { return; }
       var app = appById(resolved.appId);
       if (app && app.openInNewTab) {
-        // Aplicaciones que no permiten iframes (X-Frame-Options: DENY), como
-        // Kolibri, se abren en una pestana propia con la sesion ya iniciada.
+        // Aplicaciones que no permiten iframes se abren en una pestana propia
+        // con la sesion ya iniciada.
         window.open(resolved.url, '_blank', 'noopener');
         return;
       }
@@ -170,6 +170,24 @@
     } catch (error) {
       /* documento ajeno: no hay menu que cerrar */
     }
+  }
+
+  /* Aplicacion elegida en el menu de una pagina de Nextcloud ajena al shell
+     (Configuracion, Cuentas...): llega como /docs/workspace/?abrir=<ruta>. */
+  function openRequestedApp() {
+    var host = embeddedMenuDocument() ? window.parent : window;
+    var requested = State.requestedPath(host.location.search, window.location.origin);
+    if (!requested) { return; }
+    // Se consume una sola vez: recargar no debe reabrirla.
+    host.history.replaceState(null, '', host.location.pathname);
+    var resolved = State.resolveMenuApp(apps, requested, '');
+    if (!resolved) {
+      // No esta en el catalogo: se abre tal cual, fuera del espacio de trabajo.
+      host.location.assign(requested);
+      return;
+    }
+    if (resolved.action !== 'open') { return; }
+    openTabModel({ id: uuid(), appId: resolved.appId, url: resolved.url, title: resolved.title });
   }
 
   /* --------------------------------------------------------------------- */
@@ -198,6 +216,7 @@
       model.tabs.forEach(function (tab) { frameFor(tab); });
       homeVisible = model.tabs.length === 0;
       renderAll();
+      openRequestedApp();
     }).catch(function (error) {
       notify('No se pudo cargar el espacio de trabajo: ' + error.message);
     });

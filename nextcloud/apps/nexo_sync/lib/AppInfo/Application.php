@@ -14,6 +14,7 @@ use OCA\NexoSync\Listener\MemberSearchListener;
 use OCA\NexoSync\Listener\ShareIsolationListener;
 use OCA\NexoSync\Middleware\IsolationMiddleware;
 use OCA\NexoSync\Listener\TeamsListener;
+use OCA\NexoSync\Listener\TenantUidListener;
 use OCA\NexoSync\Listener\UserCreationPolicyListener;
 use OCA\NexoSync\Listener\UserSyncListener;
 use OCP\AppFramework\App;
@@ -22,6 +23,7 @@ use OCP\AppFramework\Bootstrap\IBootstrap;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
 use OCP\Collaboration\AutoComplete\AutoCompleteFilterEvent;
 use OCP\Share\Events\BeforeShareCreatedEvent;
+use OCP\Group\Events\BeforeUserAddedEvent;
 use OCP\Group\Events\UserAddedEvent;
 use OCP\Group\Events\UserRemovedEvent;
 use OCP\IGroupManager;
@@ -51,6 +53,7 @@ class Application extends App implements IBootstrap {
             $context->registerEventListener($event, UserSyncListener::class);
         }
         $context->registerEventListener(PostLoginEvent::class, LoginListener::class);
+        $context->registerEventListener(BeforeUserAddedEvent::class, TenantUidListener::class);
         $context->registerEventListener(BeforeUserCreatedEvent::class, UserCreationPolicyListener::class);
         $context->registerEventListener(AutoCompleteFilterEvent::class, MemberSearchListener::class);
         $context->registerEventListener(AddingCircleMemberEvent::class, TeamsListener::class);

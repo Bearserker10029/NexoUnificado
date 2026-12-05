@@ -131,7 +131,7 @@ class AppsCompartidasTest(unittest.TestCase):
             '"id": "attendance"',
             '"url": "/{tenant}/attendance/"',
             '"id": "capacitacion"',
-            '"url": "/{tenant}/kolibri/"',
+            '"url": "/{tenant}/training/"',
         ):
             self.assertIn(fragment, catalogo)
 

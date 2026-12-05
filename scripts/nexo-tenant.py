@@ -357,33 +357,24 @@ def render_nginx(tenant: dict, provider_id: int) -> None:
     }}
 """)
     if "capacitacion" in services:
-        parts.append(f"""    # Kolibri: una instancia y un volumen por empresa. El contenido ZIP se
-    # sirve por el puerto 8081, con el mismo aislamiento de sesion.
-    location = /{name}/kolibri {{
-        return 308 https://$http_host/{name}/kolibri/;
+        parts.append(f"""    # Capacitacion de la empresa: el servicio Go decide quien publica y que ve
+    # cada persona.
+    location = /{name}/training {{
+        return 308 https://$http_host/{name}/training/;
     }}
-    location /{name}/kolibri/ {{
+    location /{name}/training/ {{
         auth_request /_nexo_tenant_auth_{name};
         error_page 401 = @nexo_tenant_login_{name};
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_set_header X-Nexo-Tenant {name};
-        client_max_body_size 2G;
-        proxy_read_timeout 300s;
-        # Kolibri monta su URLconf bajo KOLIBRI_URL_PATH_PREFIX: el prefijo
-        # debe llegar intacto al contenedor, por eso proxy_pass no lleva "/".
-        proxy_pass http://kolibri-{name}:8080;
-    }}
-    location /{name}/kolibri-zip/ {{
-        auth_request /_nexo_tenant_auth_{name};
-        error_page 401 = @nexo_tenant_login_{name};
+        proxy_hide_header X-Frame-Options;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-Proto https;
         proxy_set_header X-Nexo-Tenant {name};
-        proxy_read_timeout 300s;
-        proxy_pass http://kolibri-{name}:8081;
+        # Subida de documentos y videos sin copia intermedia en el proxy.
+        client_max_body_size 512m;
+        proxy_request_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_pass http://nexo-training:8080/;
     }}
 """)
     if "chat" in services:
@@ -537,7 +528,11 @@ services:
     volumes:
       - ./tenants/registry.json:/tenants/registry.json:ro
 """)
-    output.append("""  nextcloud-tenants-init:
+    output.append("""  nextcloud-menu-init:
+    environment:
+      # El menu por empresa lo escribe nextcloud-tenants-init.
+      NEXO_MULTIEMPRESA: \"1\"
+  nextcloud-tenants-init:
     image: nextcloud:35-apache
     container_name: nexo-nextcloud-tenants-init
     restart: \"no\"
@@ -601,35 +596,10 @@ services:
 """)
         if "videoconferencia" in services:
             output.append(jitsi_services(name, index))
-        if "capacitacion" in services:
-            output.append(f"""  kolibri-{name}:
-    image: ghcr.io/learningequality/kolibri:0.19.5
-    container_name: nexo-kolibri-{name}
-    restart: unless-stopped
-    environment:
-      KOLIBRI_URL_PATH_PREFIX: /{name}/kolibri/
-      KOLIBRI_ZIP_CONTENT_URL_PATH_PREFIX: /{name}/kolibri-zip/
-      KOLIBRI_ZIP_CONTENT_ORIGIN: https://${{NEXO_HOST:-localhost}}:8443
-      KOLIBRI_HTTP_PORT: "8080"
-      KOLIBRI_ZIP_CONTENT_PORT: "8081"
-      KOLIBRI_DEFAULT_LANGUAGE: es-419
-    volumes:
-      - kolibri_{name}_data:/kolibri
-    security_opt: [ "no-new-privileges:true" ]
-    healthcheck:
-      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/{name}/kolibri/', timeout=5)" ]
-      interval: 30s
-      timeout: 10s
-      retries: 20
-      start_period: 60s
-    networks: [ srv ]
-""")
     output.append("\nvolumes:\n")
     for tenant in registry["tenants"]:
         if "chat" in tenant_services(tenant):
             output.append(f"  synapse_{tenant['name']}_data:\n")
-        if "capacitacion" in tenant_services(tenant):
-            output.append(f"  kolibri_{tenant['name']}_data:\n")
     content = "".join(output)
     # Compose carga el override automaticamente; se conserva la copia con nombre
     # para compatibilidad con comandos y documentacion anteriores.

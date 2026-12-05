@@ -97,28 +97,9 @@ El grupo automático `<empresa>-todos` contiene a todas las personas de la
 empresa. Sirve para compartir formularios, tableros, calendarios y pizarras sin
 depender de que exista un sector.
 
-## Capacitación con Kolibri
+## Capacitación
 
-Kolibri no es multiempresa. Por eso se levanta una instancia y un volumen por
-cada empresa que tenga el servicio `capacitacion` en
-`tenants/registry.json`:
-
-```json
-"services": ["chat", "telefonia", "videoconferencia", "capacitacion"]
-```
-
-Rutas por empresa:
-
-- `/<empresa>/kolibri/`: interfaz de Kolibri;
-- `/<empresa>/kolibri-zip/`: contenido ZIP de Kolibri.
-
-Ambas rutas pasan por `auth_request`; solo entran personas con sesión de esa
-empresa y con el servicio contratado, el grupo `<empresa>-todos` o el grupo de
-administradores.
-
-El contenido se conserva en el volumen `kolibri_<empresa>_data`, montado en
-`/kolibri`. Para cargar cursos se usa el puerto ZIP interno (`8081`) a través de
-la ruta `/<empresa>/kolibri-zip/`, no se publica ese puerto al exterior.
+La capacitación es un servicio propio: ver [capacitacion.md](capacitacion.md).
 
 ## Comprobaciones
 
@@ -128,7 +109,7 @@ docker compose ps --all
 docker compose logs nexo-attendance
 docker compose logs nextcloud-whiteboard
 docker compose logs nextcloud-menu-init
-docker compose logs kolibri-acme
+docker compose logs nexo-training
 ```
 
 En la interfaz, un administrador puede abrir **Asistencia** desde el espacio de

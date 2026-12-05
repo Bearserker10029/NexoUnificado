@@ -9,7 +9,7 @@ WORKDIR /src
 # El shell no tiene dependencias externas: solo biblioteca estandar.
 COPY go.mod ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
-COPY *.go ./
+COPY *.go apps.json ./
 COPY templates/ templates/
 COPY static/ static/
 RUN --mount=type=cache,target=/go/pkg/mod \
@@ -25,7 +25,6 @@ RUN apk upgrade --no-cache \
     && chown 10001:10001 /data
 WORKDIR /app
 COPY --from=build /out/nexo-workspace /app/nexo-workspace
-COPY --chown=10001:10001 apps.json /app/apps.default.json
 USER 10001:10001
 EXPOSE 8080
 CMD ["/app/nexo-workspace"]

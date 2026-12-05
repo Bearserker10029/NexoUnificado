@@ -125,6 +125,16 @@ External Sites queda **reservado** para «Espacio de trabajo» (es la
 vuelve a fijar `defaultpage` después de reescribir las entradas, para que la
 portada no caiga en un servicio de una empresa.
 
+En ese modo `nextcloud-menu-init` no escribe la lista base
+(`NEXO_MULTIEMPRESA=1`). Antes, al repetirse solo esa tarea, el menú perdía las
+entradas por empresa: desaparecía Capacitación y el Asistente se abría sin
+empresa («El asistente está deshabilitado para tu empresa»). Para reescribir el
+menú por empresa a mano:
+
+```sh
+docker compose up -d --no-deps --force-recreate nextcloud-tenants-init
+```
+
 Comprobación de salud:
 
 ```bash
@@ -141,7 +151,7 @@ curl http://127.0.0.1:8080/healthz     # dentro del contenedor
 | `NEXO_WORKSPACE_BASE_PATH` | `/docs/workspace/` | Ruta pública. Nginx la informa además con `X-Forwarded-Prefix`. |
 | `NEXO_WORKSPACE_LOGIN_URL` | `/voip-sso/entrar` | A dónde se redirige cuando no hay sesión. |
 | `NEXO_WORKSPACE_DATA` | `/data` | Carpeta del archivo de estado (`workspace-state.json`). |
-| `NEXO_WORKSPACE_APPS` | `/config/apps.json` | Catálogo de aplicaciones. Si no existe, se usa el catálogo por defecto. |
+| `NEXO_WORKSPACE_APPS` | `/config/apps.json` | Catálogo de aplicaciones. Si no existe, se usa la copia de `apps.json` incorporada al compilar. |
 | `NEXO_WORKSPACE_TENANTS` | `/tenants/registry.json` | Registro de empresas (opcional). |
 | `NEXO_WORKSPACE_MAX_TABS` | `24` | Máximo de pestañas por persona (1–64). |
 | `NEXO_WORKSPACE_IDENTITY_SCOPE` | `global` | `global` = clave por UID; `realm` = clave por UID **y** realm de Keycloak. |
@@ -278,6 +288,15 @@ pestañas sin parpadeos ni parches de CSS tras la carga.
 
 ---
 
+### Menú desde otras páginas de Nextcloud
+
+En Configuración, Cuentas o cualquier página fuera del espacio de trabajo, al
+elegir una aplicación en el menú se abre `/docs/workspace/?abrir=<ruta>` y el
+shell la muestra en una pestaña. Lo hace `nexo_workspace/js/menu.js`. Quedan
+como siempre: abrir en otra pestaña con Ctrl o clic central y los enlaces
+escritos o compartidos directamente. Capacitación también se abre
+dentro.
+
 ## 5. Agregar una aplicación al menú
 
 El **menú visible es siempre el de Nextcloud** (la rejilla del topbar): cada
@@ -347,8 +366,9 @@ Reglas:
   `/{tenant}/element/`, `/grafana/`) en vez de otra página de Nextcloud con su
   propia topbar. También sirve para portadas cuyo href no coincide con la URL
   canónica.
-* El archivo sustituye **por completo** al catálogo por defecto: hay que
-  mantener en él las entradas que se quiera conservar.
+* `nexo-workspace/apps.json` es la única definición del catálogo. El binario
+  incorpora una copia como respaldo; el archivo montado la sustituye **por
+  completo**.
 
 Para una aplicación nueva dentro de la plataforma hay que añadir además su
 `location` en `nginx/conf.d/default.conf` (proxy al upstream) y, si aplica,

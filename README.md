@@ -103,7 +103,7 @@ mismo esquema, IP y puerto:
 | `/airi/` | [Asistente IA con chat y voz en español](docs/asistente-ia/README.md) | Keycloak; habilitación por empresa |
 | `/docs/workspace/` | [Nexo Workspace](docs/nexo-workspace.md), página inicial dentro de Nextcloud: pestañas y pantalla dividida | La sesión ya iniciada de Nextcloud o Keycloak |
 | `/attendance/` o `/<empresa>/attendance/` | [Asistencia](docs/asistencia.md): entrada, descansos, salida y reportes | Keycloak; reportes solo para administradores o RR. HH. |
-| `/<empresa>/kolibri/` | [Capacitación con Kolibri](docs/asistencia.md#capacitación-con-kolibri) | Keycloak y servicio `capacitacion` |
+| `/<empresa>/training/` | [Capacitación](docs/capacitacion.md): documentos, videos, enlaces y avance | Keycloak y servicio `capacitacion`; publica el administrador o RR. HH. |
 | `/docs/apps/forms/` | Formularios de Nextcloud | Sesión de Nextcloud |
 | `/docs/apps/deck/` | Tableros de Nextcloud | Sesión de Nextcloud |
 | `/docs/apps/calendar/` | Calendario de Nextcloud | Sesión de Nextcloud |
@@ -250,6 +250,9 @@ docker compose up -d --build
 `.env`. El CDR interempresas queda en Asterisk bajo
 `/var/log/asterisk/cdr-custom/interempresas.csv`.
 
+El proveedor crea los administradores de cada empresa desde
+[el panel del proveedor](docs/panel-proveedor.md).
+
 La colaboración entre empresas en archivos, tableros, calendarios y formularios
 requiere una alianza aceptada por ambos administradores:
 [docs/alianzas.md](docs/alianzas.md).
@@ -266,7 +269,8 @@ Otros documentos técnicos:
 - [docs/nexo-workspace.md](docs/nexo-workspace.md): catálogo, seguridad y estado
   del shell de pestañas.
 - [docs/asistencia.md](docs/asistencia.md): asistencia, reportes, formularios,
-  tableros, calendario, Whiteboard y capacitación con Kolibri.
+  tableros, calendario y Whiteboard.
+- [docs/capacitacion.md](docs/capacitacion.md): publicación de capacitaciones y avance.
 - [docs/nginx-cache.md](docs/nginx-cache.md): caché de estáticos en Nginx.
 
 ## Licencias

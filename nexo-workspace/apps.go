@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"net/url"
@@ -35,42 +36,19 @@ type AppRegistry struct {
 	apps []AppEntry
 }
 
-// defaultApps es el catalogo minimo exigido: archivos, AIRI, Office
-// (Collabora), Element, Grafana y telefonia. Las URLs son relativas al mismo
-// origen HTTPS, de modo que las cookies de Keycloak/Nextcloud valen dentro
-// del iframe.
+// apps.json es la unica definicion del catalogo: se incorpora al binario como
+// respaldo y Docker monta el mismo archivo para poder editarlo sin recompilar.
+//
+//go:embed apps.json
+var embeddedApps []byte
+
 func defaultApps() []AppEntry {
-	return []AppEntry{
-		{ID: "files", Title: "Archivos", URL: "/docs/apps/files/", Icon: "📁"},
-		{ID: "office", Title: "Office (Collabora)", URL: "/docs/apps/office/", Icon: "📝"},
-		{ID: "photos", Title: "Fotos", URL: "/docs/apps/photos/", Icon: "🖼️"},
-		{ID: "activity", Title: "Actividad", URL: "/docs/apps/activity/", Icon: "🕒"},
-		{ID: "teams", Title: "Equipos", URL: "/docs/apps/circles/", Icon: "👥",
-			Aliases: []string{"/docs/apps/circles/teams"}},
-		// Administracion de empresa (nexo_sync): crear sectores y usuarios.
-		// La pagina avisa de "acceso restringido" a quien no administra.
-		{ID: "sectores", Title: "Sectores y usuarios", URL: "/docs/apps/nexo_sync/", Icon: "🏢"},
-		{ID: "forms", Title: "Formularios", URL: "/docs/apps/forms/", Icon: "📋"},
-		{ID: "deck", Title: "Tableros", URL: "/docs/apps/deck/", Icon: "🗂️"},
-		{ID: "calendar", Title: "Calendario", URL: "/docs/apps/calendar/", Icon: "📅"},
-		{ID: "attendance", Title: "Asistencia", URL: "/{tenant}/attendance/", Icon: "⏱️"},
-		// Kolibri se aprovisiona por empresa; en el modo tradicional no existe
-		// una instancia global, asi que se oculta.
-		// Kolibri envia X-Frame-Options: DENY; se abre en una pestana propia en
-		// lugar de incrustarlo en el shell.
-		{ID: "capacitacion", Title: "Capacitación", URL: "/{tenant}/kolibri/", Icon: "🎓",
-			TenantOnly: true, OpenInNewTab: true},
-		{ID: "airi", Title: "AIRI", URL: "/airi/?tenant={tenant}", Icon: "🤖",
-			Aliases: []string{"/airi"}},
-		{ID: "element", Title: "Element", URL: "/{tenant}/element/", Icon: "💬",
-			Aliases: []string{"/docs/apps/external/3"}},
-		{ID: "grafana", Title: "Grafana", URL: "/grafana/", Icon: "📈",
-			Aliases: []string{"/docs/apps/external/4"}},
-		{ID: "voip", Title: "Telefonía", URL: "/{tenant}/voip/embed.html", Icon: "☎️",
-			Aliases: []string{"/docs/apps/external/1"}},
-		{ID: "jitsi", Title: "Videoconferencia", URL: "/{tenant}/jitsi/", Icon: "🎥",
-			Aliases: []string{"/docs/apps/external/2"}},
+	apps, err := parseApps(embeddedApps)
+	if err != nil {
+		// Solo ocurre si se compila con un apps.json defectuoso.
+		panic("apps.json incorporado no es valido: " + err.Error())
 	}
+	return apps
 }
 
 // loadApps lee el catalogo del administrador. Si el archivo no existe se
@@ -89,6 +67,16 @@ func loadApps(path string) (*AppRegistry, error) {
 		}
 		return nil, err
 	}
+	apps, err := parseApps(raw)
+	if err != nil {
+		return nil, err
+	}
+	registry.apps = apps
+	return registry, nil
+}
+
+// parseApps interpreta y valida un catalogo.
+func parseApps(raw []byte) ([]AppEntry, error) {
 	var payload struct {
 		Apps []AppEntry `json:"apps"`
 	}
@@ -119,8 +107,7 @@ func loadApps(path string) (*AppRegistry, error) {
 		seen[app.ID] = true
 		apps = append(apps, app)
 	}
-	registry.apps = apps
-	return registry, nil
+	return apps, nil
 }
 
 // safeAppURL admite rutas del mismo origen ("/docs/apps/files/") y URLs

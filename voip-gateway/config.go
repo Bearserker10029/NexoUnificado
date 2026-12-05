@@ -39,6 +39,11 @@ type Config struct {
 	Tenants       map[string]Tenant
 	TenantOrder   []string
 	Port          string
+
+	// Cuenta opcional del proveedor que se crea al arrancar.
+	ProviderUser     string
+	ProviderEmail    string
+	ProviderPassword string
 }
 
 type AMIConfig struct {
@@ -110,6 +115,10 @@ func loadConfig() (*Config, error) {
 		Tenants:     tenants,
 		TenantOrder: order,
 		Port:        port,
+
+		ProviderUser:     os.Getenv("PROVIDER_ADMIN_USER"),
+		ProviderEmail:    os.Getenv("PROVIDER_ADMIN_EMAIL"),
+		ProviderPassword: os.Getenv("PROVIDER_ADMIN_PASSWORD"),
 	}, nil
 }
 

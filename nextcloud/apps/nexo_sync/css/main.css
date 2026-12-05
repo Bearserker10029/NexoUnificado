@@ -1,8 +1,13 @@
+/* #content de Nextcloud recorta lo que sobra: el panel se desplaza por sí mismo.
+   Ocupa todo el ancho (la barra queda en el borde) y centra las tarjetas. */
 #nexo-sync {
-    max-width: 72rem;
-    margin: 0 auto;
-    padding: 1rem 1.5rem 2rem;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    padding: 1rem max(1.5rem, calc((100% - 69rem) / 2)) 2rem;
     display: grid;
+    align-content: start;
     gap: 1rem;
 }
 

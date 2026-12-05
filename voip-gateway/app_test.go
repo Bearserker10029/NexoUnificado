@@ -391,7 +391,7 @@ func TestAuthorizeTenantServiceAndGroup(t *testing.T) {
 	}
 }
 
-func TestAuthorizeAttendanceAndKolibri(t *testing.T) {
+func TestAuthorizeAttendanceAndTraining(t *testing.T) {
 	app := newTestApp(t, testConfig(map[string]Tenant{
 		"acme": {Name: "acme", Services: []string{"capacitacion"}},
 		"beta": {Name: "beta", Services: []string{"capacitacion"}},
@@ -408,9 +408,9 @@ func TestAuthorizeAttendanceAndKolibri(t *testing.T) {
 		status int
 	}{
 		{"asistencia sin grupo de servicio", "/acme/attendance/", cookie, http.StatusNoContent},
-		{"kolibri con grupo todos", "/acme/kolibri/", cookie, http.StatusNoContent},
-		{"zip de kolibri", "/acme/kolibri-zip/", cookie, http.StatusNoContent},
-		{"otra empresa", "/beta/kolibri/", cookie, http.StatusUnauthorized},
+		{"capacitacion con grupo todos", "/acme/training/", cookie, http.StatusNoContent},
+		{"api de capacitacion", "/acme/training/api/courses", cookie, http.StatusNoContent},
+		{"otra empresa", "/beta/training/", cookie, http.StatusUnauthorized},
 	}
 	for _, test := range cases {
 		request := requestWithSession(http.MethodGet, "/authorize", nil, test.cookie)
@@ -428,7 +428,7 @@ func TestAuthorizeAttendanceAndKolibri(t *testing.T) {
 	request := requestWithSession(http.MethodGet, "/authorize", nil, signedSession(t, sinCapacitacion, &Session{Identity: &Identity{
 		Subject: "sub", Tenant: &acme, Groups: []string{"acme-todos"},
 	}}))
-	request.Header.Set("X-Original-URI", "/acme/kolibri/")
+	request.Header.Set("X-Original-URI", "/acme/training/")
 	recorder := httptest.NewRecorder()
 	sinCapacitacion.routes().ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusForbidden {

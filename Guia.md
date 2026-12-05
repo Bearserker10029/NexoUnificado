@@ -189,7 +189,7 @@ docker compose up -d --build
    Se crean automáticamente el realm `nexo-<empresa>`, los grupos de servicio
    (`<empresa>-servicio-telefonia`, etc.), el grupo
    `<empresa>-administradores`, el grupo automático `<empresa>-todos` y los
-   servicios propios de la empresa, incluida una instancia de Kolibri si contrató
+   servicios propios de la empresa, incluida la ruta de Capacitación si contrató
    `capacitacion`.
 
    Si la empresa ya existía en el volumen de Keycloak, el realm no se vuelve a
@@ -208,6 +208,10 @@ La asistencia no se contrata por separado: todas las empresas tienen
 
 ### 6.2 El proveedor crea al administrador de la empresa
 
+La forma más simple es el [panel del proveedor](docs/panel-proveedor.md)
+(`/voip-sso/proveedor/`). El usuario siempre lleva el prefijo de la empresa.
+Como alternativas:
+
 **Opción A, con el script** (recomendada). La cuenta queda con una clave temporal,
 que la persona debe cambiar en su primer acceso, y dentro del grupo
 `<empresa>-administradores` y de los servicios contratados. El script se puede
@@ -215,7 +219,7 @@ repetir sin problema. Desde PowerShell, en la raíz del repositorio (cambia los
 valores de `TENANT`, `ADMIN_USER`, `ADMIN_EMAIL` y `ADMIN_PASSWORD`):
 
 ```powershell
-cmd.exe /c "docker exec -i -e TENANT=acme -e ADMIN_USER=admin.acme -e ADMIN_EMAIL=admin@acme.test -e ADMIN_PASSWORD=ClaveTemporal#2026 nexo-keycloak sh -s < scripts\crear-admin-empresa.sh"
+cmd.exe /c "docker exec -i -e TENANT=acme -e ADMIN_USER=acme.admin -e ADMIN_EMAIL=admin@acme.test -e ADMIN_PASSWORD=ClaveTemporal#2026 nexo-keycloak sh -s < scripts\crear-admin-empresa.sh"
 ```
 
 **Opción B, desde Keycloak.**

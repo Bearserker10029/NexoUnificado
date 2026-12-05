@@ -118,7 +118,7 @@ foreach ($tenants as $tenant) {
     $addSite('Asistencia · ' . strtoupper($name), "/$name/attendance/",
         ["$name-todos", "$name-administradores"], true, 'nexo-asistencia-v2.svg');
     if (in_array('capacitacion', $tenant['services'] ?? [], true)) {
-        $addSite('Capacitación · ' . strtoupper($name), "/$name/kolibri/",
+        $addSite('Capacitación · ' . strtoupper($name), "/$name/training/",
             ["$name-servicio-capacitacion", "$name-todos", "$name-administradores"], true, 'nexo-capacitacion-v2.svg');
     }
 }
