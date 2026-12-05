@@ -14,7 +14,7 @@ de IA con chat y voz, y soporte para varias empresas aisladas.
 </p>
 
 <p align="center">
-  [<a href="Guia.md">Guía de instalación</a>] [<a href="docs/informe/README.md">Informe del proyecto</a>] [<a href="evidencias/asistente-ia/README.md">Asistente IA</a>] [<a href="evidencias/h10/avance-hito.md">Hito H10</a>]
+  [<a href="Guia.md">Guía de instalación</a>] [<a href="docs/asistente-ia/README.md">Asistente IA</a>]
 </p>
 
 ## Requisitos
@@ -96,7 +96,7 @@ mismo esquema, IP y puerto:
 | `/element/` | Chat Element/Matrix | Keycloak |
 | `/jitsi/` | Videoconferencia Jitsi | Sin cuenta adicional |
 | `/voip/` | Telefonía WebRTC | Keycloak; extensión SIP automática |
-| `/airi/` | [Asistente IA con chat y voz en español](evidencias/asistente-ia/README.md) | Keycloak; habilitación por empresa |
+| `/airi/` | [Asistente IA con chat y voz en español](docs/asistente-ia/README.md) | Keycloak; habilitación por empresa |
 | `/docs/workspace/` | [Nexo Workspace](docs/nexo-workspace.md), página inicial dentro de Nextcloud: pestañas y pantalla dividida | La sesión ya iniciada de Nextcloud o Keycloak |
 | `/grafana/` | Monitoreo | Administrador de Grafana |
 | `/keycloak/admin/` | Consola de identidad (proveedor) | Administrador de Keycloak |
@@ -226,10 +226,6 @@ compatibilidad; no es necesario indicarlo con `-f`. Element/Matrix gestiona las
 llamadas 1:1 dentro de cada empresa; Asterisk solo interconecta empresas mediante
 `9 + extensión`; Jitsi mantiene las videoconferencias grupales aisladas.
 
-Para consultar la arquitectura, el alta de empresas con un solo comando, el
-despliegue y el estado real de las evidencias, consulta
-[el avance del hito H10](evidencias/h10/avance-hito.md).
-
 ```powershell
 python scripts/nexo-tenant.py render
 python -m unittest tests.test_multiempresa -v
@@ -241,24 +237,16 @@ docker compose up -d --build
 `.env`. El CDR interempresas queda en Asterisk bajo
 `/var/log/asterisk/cdr-custom/interempresas.csv`.
 
-## Automatización y seguridad de infraestructura
-
-El hito H12 aprovisiona y verifica toda la pila con Ansible, conserva las credenciales
-existentes y puede ejecutarse dos veces para comprobar su idempotencia. La guía está en
-[docs/h12-ansible.md](docs/h12-ansible.md).
+## Seguridad de infraestructura
 
 La configuración de límites de tasa, fail2ban y la auditoría TLS local se documenta en
 [docs/seguridad-infra.md](docs/seguridad-infra.md).
 
 Otros documentos técnicos:
 
-- [docs/h13-opnsense.md](docs/h13-opnsense.md): segmentación con OPNsense (avance
-  parcial; la VM no está desplegada).
 - [docs/migracion-go.md](docs/migracion-go.md): migración de `voip-gateway` y
   `assistant` a Go (contrato HTTP, métricas, diferencias, seguridad y reversión).
-- [docs/h15-trivy.md](docs/h15-trivy.md): escaneo de vulnerabilidades antes y después.
 - [docs/nginx-cache.md](docs/nginx-cache.md): caché de estáticos en Nginx.
-- [docs/informe/](docs/informe/README.md): informe consolidado del proyecto.
 
 ## Licencias
 

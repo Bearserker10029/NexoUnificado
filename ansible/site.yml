@@ -1,7 +1,0 @@
----
-# Entrada principal H12: prepara Docker, despliega y verifica toda la pila.
-- name: Preparar y desplegar Nexo Unificado
-  ansible.builtin.import_playbook: deploy.yml
-
-- name: Verificar Nexo Unificado
-  ansible.builtin.import_playbook: verify.yml
