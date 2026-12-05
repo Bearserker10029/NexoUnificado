@@ -5,6 +5,7 @@ namespace OCA\NexoSync\Controller;
 
 use OCA\NexoSync\AppInfo\Application;
 use OCA\NexoSync\Listener\LoginListener;
+use OCA\NexoSync\Service\Alliances;
 use OCA\NexoSync\Service\Gateway;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -27,6 +28,7 @@ class PageController extends Controller {
         private Gateway $gateway,
         private IURLGenerator $urls,
         private IAppConfig $config,
+        private Alliances $alliances,
     ) {
         parent::__construct(Application::APP_ID, $request);
     }
@@ -78,6 +80,14 @@ class PageController extends Controller {
             'assistantAvailable' => $tenant !== null && $this->assistantAvailable($tenant),
             'assistantMode' => $assistantMode,
             'assistantUsers' => $assistantUsers,
+            'alliances' => $tenant === null ? [] : $this->allianceRows($tenant),
+            'allianceCandidates' => $tenant === null ? [] : $this->allianceCandidates($tenant),
+            'allianceUrls' => [
+                'request' => $this->urls->linkToRoute('nexo_sync.alliance.request'),
+                'accept' => $this->urls->linkToRoute('nexo_sync.alliance.accept'),
+                'revoke' => $this->urls->linkToRoute('nexo_sync.alliance.revoke'),
+                'members' => $this->urls->linkToRoute('nexo_sync.alliance.members'),
+            ],
             'usersUrl' => $this->urls->linkTo('', 'index.php/settings/users'),
             'action' => $this->urls->linkToRoute('nexo_sync.page.create'),
             'toggleAssistantUrl' => $this->urls->linkToRoute('nexo_sync.page.toggleAssistant'),
@@ -173,6 +183,48 @@ class PageController extends Controller {
         $this->config->setValueString(Application::APP_ID, 'assistant_mode_' . $tenant, $mode);
         return $back(['message' => 'Acceso al Asistente IA actualizado: ' . count($selected)
             . ' usuarios de ' . strtoupper($tenant) . ' tienen acceso.']);
+    }
+
+    /** Alianzas de la empresa, con las personas propias y las que aporta la otra. */
+    private function allianceRows(string $tenant): array {
+        $rows = [];
+        foreach ($this->alliances->all() as $id => $alliance) {
+            if (!in_array($tenant, $alliance['tenants'], true)) {
+                continue;
+            }
+            $partner = array_values(array_diff($alliance['tenants'], [$tenant]))[0];
+            $group = $alliance['group'] === null ? null : $this->groups->get($alliance['group']);
+            $own = [];
+            foreach ($this->tenantUsers($tenant) as $member) {
+                $own[] = [
+                    'uid' => (string)$member->getUID(),
+                    'name' => $member->getDisplayName(),
+                    'selected' => $group !== null && $group->inGroup($member),
+                ];
+            }
+            $theirs = [];
+            foreach ($group?->getUsers() ?? [] as $member) {
+                if ($this->alliances->tenantOfUser((string)$member->getUID()) === $partner) {
+                    $theirs[] = $member->getDisplayName();
+                }
+            }
+            $rows[] = [
+                'id' => (string)$id, 'partner' => $partner, 'status' => $alliance['status'],
+                'incoming' => $alliance['status'] === 'pending' && $alliance['requestedBy'] !== $tenant,
+                'group' => $group?->getDisplayName(), 'own' => $own, 'theirs' => $theirs,
+            ];
+        }
+        return $rows;
+    }
+
+    private function allianceCandidates(string $tenant): array {
+        $taken = [$tenant];
+        foreach ($this->alliances->all() as $alliance) {
+            if (in_array($tenant, $alliance['tenants'], true)) {
+                $taken = array_merge($taken, $alliance['tenants']);
+            }
+        }
+        return array_values(array_diff($this->alliances->companies(), $taken));
     }
 
     private function ensureServiceGroup(string $gid): bool {

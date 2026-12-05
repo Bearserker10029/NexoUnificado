@@ -14,7 +14,11 @@ de IA con chat y voz, y soporte para varias empresas aisladas.
 </p>
 
 <p align="center">
-  [<a href="Guia.md">Guía de instalación</a>] [<a href="docs/asistente-ia/README.md">Asistente IA</a>]
+Enfocado en micro y pequeñas empresas (MYPES) y en preparación para la Xpostem.
+</p>
+
+<p align="center">
+  [<a href="Guia.md">Guía de instalación</a>] [<a href="docs/asistente-ia/README.md">Asistente IA</a>] [<a href="docs/enfoque-mype.md">Enfoque MYPE</a>]
 </p>
 
 ## Requisitos
@@ -245,6 +249,10 @@ docker compose up -d --build
 `scripts/new-secrets.ps1` genera los secretos SIP de ACME y BETA que faltan en
 `.env`. El CDR interempresas queda en Asterisk bajo
 `/var/log/asterisk/cdr-custom/interempresas.csv`.
+
+La colaboración entre empresas en archivos, tableros, calendarios y formularios
+requiere una alianza aceptada por ambos administradores:
+[docs/alianzas.md](docs/alianzas.md).
 
 ## Seguridad de infraestructura
 

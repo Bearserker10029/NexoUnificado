@@ -98,6 +98,61 @@ script('nexo_sync', 'main');
             <p class="nx-hint">En Cuentas, el identificador debe empezar por <?php p($_['tenant']) ?>. y usar minúsculas sin espacios (por ejemplo, <?php p($_['tenant']) ?>.nombre). Nextcloud rechazará el alta si no cumple el formato de acceso de la empresa. El nombre mostrado sí puede tener espacios, como «Quillas ACME». Después elige el sector en «Grupos» y define una contraseña temporal; la persona la cambiará al entrar con SSO.</p>
             <a class="button primary" href="<?php p($_['usersUrl']) ?>">Abrir Cuentas</a>
         </section>
+        <section class="nx-card nx-alliances">
+            <h3>Alianzas entre empresas</h3>
+            <p class="nx-hint">Nada se comparte con otra empresa sin una alianza aceptada por ambos administradores. Las personas elegidas comparten archivos, tableros, calendarios y formularios a través del grupo de la alianza. Asistencia y Capacitación nunca se comparten.</p>
+            <?php if ($_['allianceCandidates']): ?>
+                <form method="post" action="<?php p($_['allianceUrls']['request']) ?>" class="nx-row">
+                    <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']) ?>">
+                    <label for="nx-partner">Empresa</label>
+                    <select id="nx-partner" name="company" required>
+                        <?php foreach ($_['allianceCandidates'] as $company): ?>
+                            <option value="<?php p($company) ?>"><?php p(strtoupper($company)) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <button class="primary">Solicitar alianza</button>
+                </form>
+            <?php endif; ?>
+            <?php foreach ($_['alliances'] as $alliance): ?>
+                <article class="nx-alliance">
+                    <h4><?php p(strtoupper($alliance['partner'])) ?>
+                        <span class="nx-pill <?php p($alliance['status'] === 'active' ? 'on' : 'off') ?>"><?php p($alliance['status'] === 'active' ? 'Activa' : ($alliance['incoming'] ? 'Te la solicitan' : 'Esperando respuesta')) ?></span>
+                    </h4>
+                    <?php if ($alliance['status'] === 'active'): ?>
+                        <p class="nx-hint">Para compartir, elige el grupo «<?php p($alliance['group']) ?>».
+                            Participan de <?php p(strtoupper($alliance['partner'])) ?>: <?php p($alliance['theirs'] ? implode(', ', $alliance['theirs']) : 'todavía nadie') ?>.</p>
+                        <form method="post" action="<?php p($_['allianceUrls']['members']) ?>">
+                            <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']) ?>">
+                            <input type="hidden" name="id" value="<?php p($alliance['id']) ?>">
+                            <fieldset class="nx-user-list">
+                                <legend>Participantes de <?php p(strtoupper($_['tenant'])) ?></legend>
+                                <?php foreach ($alliance['own'] as $member): ?>
+                                    <label>
+                                        <input type="checkbox" name="users[]" value="<?php p($member['uid']) ?>" <?php p($member['selected'] ? 'checked' : '') ?>>
+                                        <?php p($member['name']) ?> (<?php p($member['uid']) ?>)
+                                    </label>
+                                <?php endforeach; ?>
+                            </fieldset>
+                            <button class="primary">Guardar participantes</button>
+                        </form>
+                    <?php endif; ?>
+                    <div class="nx-row">
+                        <?php if ($alliance['incoming']): ?>
+                            <form method="post" action="<?php p($_['allianceUrls']['accept']) ?>">
+                                <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']) ?>">
+                                <input type="hidden" name="id" value="<?php p($alliance['id']) ?>">
+                                <button class="primary">Aceptar</button>
+                            </form>
+                        <?php endif; ?>
+                        <form method="post" action="<?php p($_['allianceUrls']['revoke']) ?>">
+                            <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']) ?>">
+                            <input type="hidden" name="id" value="<?php p($alliance['id']) ?>">
+                            <button><?php p($alliance['status'] === 'active' ? 'Revocar alianza' : ($alliance['incoming'] ? 'Rechazar' : 'Cancelar solicitud')) ?></button>
+                        </form>
+                    </div>
+                </article>
+            <?php endforeach; ?>
+        </section>
     </div>
 <?php endif; ?>
 </div>

@@ -87,7 +87,7 @@ class NexoSyncTest(unittest.TestCase):
         # El formulario de alta de sector vive en la misma tarjeta que el
         # listado; el acceso al Asistente IA, Crear sector y Crear usuarios son
         # las tres tarjetas operativas.
-        self.assertEqual(template.count('<section class="nx-card'), 3)
+        self.assertEqual(template.count('<section class="nx-card'), 4)
         self.assertEqual(template.count('id="nx-open-sectors"'), 1)
         create_sector = template.split('<h3>Crear sector</h3>', 1)[1].split('</section>', 1)[0]
         self.assertIn('id="nx-open-sectors"', create_sector)

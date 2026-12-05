@@ -4,8 +4,15 @@ declare(strict_types=1);
 namespace OCA\NexoSync\AppInfo;
 
 use OCA\Circles\Events\AddingCircleMemberEvent;
+use OCA\Deck\Event\AclCreatedEvent;
+use OCA\DAV\Events\AddressBookShareUpdatedEvent;
+use OCA\DAV\Events\CalendarShareUpdatedEvent;
+use OCA\NexoSync\Listener\DavIsolationListener;
+use OCA\NexoSync\Listener\DeckIsolationListener;
 use OCA\NexoSync\Listener\LoginListener;
 use OCA\NexoSync\Listener\MemberSearchListener;
+use OCA\NexoSync\Listener\ShareIsolationListener;
+use OCA\NexoSync\Middleware\IsolationMiddleware;
 use OCA\NexoSync\Listener\TeamsListener;
 use OCA\NexoSync\Listener\UserCreationPolicyListener;
 use OCA\NexoSync\Listener\UserSyncListener;
@@ -14,6 +21,7 @@ use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
 use OCP\Collaboration\AutoComplete\AutoCompleteFilterEvent;
+use OCP\Share\Events\BeforeShareCreatedEvent;
 use OCP\Group\Events\UserAddedEvent;
 use OCP\Group\Events\UserRemovedEvent;
 use OCP\IGroupManager;
@@ -46,6 +54,12 @@ class Application extends App implements IBootstrap {
         $context->registerEventListener(BeforeUserCreatedEvent::class, UserCreationPolicyListener::class);
         $context->registerEventListener(AutoCompleteFilterEvent::class, MemberSearchListener::class);
         $context->registerEventListener(AddingCircleMemberEvent::class, TeamsListener::class);
+        // Aislamiento entre empresas en el servidor (la búsqueda filtrada no basta).
+        $context->registerEventListener(BeforeShareCreatedEvent::class, ShareIsolationListener::class);
+        $context->registerEventListener(AclCreatedEvent::class, DeckIsolationListener::class);
+        $context->registerEventListener(CalendarShareUpdatedEvent::class, DavIsolationListener::class);
+        $context->registerEventListener(AddressBookShareUpdatedEvent::class, DavIsolationListener::class);
+        $context->registerMiddleware(IsolationMiddleware::class, true);
     }
 
     public function boot(IBootContext $context): void {

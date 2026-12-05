@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace OCA\NexoSync\Listener;
 
+use OCA\NexoSync\Service\Alliances;
 use OCP\Collaboration\AutoComplete\AutoCompleteFilterEvent;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
@@ -17,6 +18,7 @@ class MemberSearchListener implements IEventListener {
 		private IUserSession $session,
 		private IGroupManager $groups,
 		private IUserManager $users,
+		private Alliances $alliances,
 	) {
 	}
 
@@ -31,12 +33,13 @@ class MemberSearchListener implements IEventListener {
 			return;
 		}
 
+		$uid = $user->getUID();
 		$results = $event->getResults();
 		foreach ($results as $section => $matches) {
 			if (!is_array($matches)) {
 				continue;
 			}
-			$results[$section] = array_values(array_filter($matches, function ($match) use ($tenant): bool {
+			$results[$section] = array_values(array_filter($matches, function ($match) use ($tenant, $uid): bool {
 				$value = $match['value'] ?? null;
 				if (!is_array($value)) {
 					return true;
@@ -46,7 +49,8 @@ class MemberSearchListener implements IEventListener {
 					case IShare::TYPE_USER:
 						return $this->tenantOf($id) === $tenant;
 					case IShare::TYPE_GROUP:
-						return $this->tenantOfGroup($id) === $tenant;
+						return $this->tenantOfGroup($id) === $tenant
+							|| $this->alliances->isMemberOfActiveAlliance($uid, $id);
 					default:
 						return true;
 				}
