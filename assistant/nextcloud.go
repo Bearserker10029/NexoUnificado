@@ -48,16 +48,18 @@ type Nextcloud interface {
 }
 
 type NextcloudClient struct {
-	base   string
-	host   string
-	client *http.Client
+	base       string
+	host       string
+	client     *http.Client
+	longClient *http.Client
 }
 
 func newNextcloud(base, host string) *NextcloudClient {
 	return &NextcloudClient{
-		base:   strings.TrimRight(base, "/"),
-		host:   host,
-		client: newPlainHTTPClient(3*time.Second, 8*time.Second, 12*time.Second),
+		base:       strings.TrimRight(base, "/"),
+		host:       host,
+		client:     newPlainHTTPClient(3*time.Second, 8*time.Second, 12*time.Second),
+		longClient: newPlainHTTPClient(3*time.Second, 30*time.Second, 5*time.Minute),
 	}
 }
 

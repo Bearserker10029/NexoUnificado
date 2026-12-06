@@ -378,10 +378,18 @@ usan el grupo ordinario `<empresa>-servicio-asistente-ia` de Nextcloud/Keycloak,
   tarda unos segundos en generarse en un equipo con pocos núcleos.
 - **Escuchar.** La entrada por voz usa la API de Voz Web del navegador (gratuita y
   local), en español. Requiere Chrome, Edge o Safari y permitir el micrófono.
-- **Quién configura.** Todos los usuarios pueden cambiar el avatar y la tarjeta del
-  personaje. Los ajustes de modelo y voz solo los ve el administrador de la empresa:
-  si configura su propia API de chat o de voz, se aplica a toda la empresa y se
-  guarda en el servidor.
+- **Quién configura.** Todos los usuarios pueden cambiar el personaje: tarjeta,
+  modelo 3D o Live2D (incluida la biblioteca de modelos), fondos, escenas, tema,
+  idioma y esquema de colores. Los ajustes de modelo y voz de IA solo los ve el
+  administrador de la empresa: si configura su propia API de chat o de voz, se aplica
+  a toda la empresa y se guarda en el servidor.
+- **Tu diseño en Nextcloud.** Lo que personalizas se guarda en tu Nextcloud, en la
+  carpeta **Asistente IA** (`personaje.json` y un archivo por modelo, fondo o escena),
+  y se restaura al entrar desde otro navegador o equipo. Puedes importar tus propios
+  modelos en `.vrm`, `.zip` (Live2D, Spine, Tachie, PMX) o `.pmd`; solo se guardan en
+  tu Nextcloud y se dibujan desde ahí. Los cambios se suben a los pocos segundos. Si
+  la sesión caduca, vuelve a abrir el asistente para seguir sincronizando. Límites:
+  8 MB para `personaje.json` y 128 MB por modelo o fondo.
 - **Nombre y personalidad.** La tarjeta de Oshin en AIRI define el personaje que se
   ve, y el prompt del servidor (`SYSTEM_PROMPT` en `assistant/providers.py`) define
   cómo responde el modelo: se llama Oshin y conserva su personalidad (curiosa,

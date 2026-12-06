@@ -15,7 +15,7 @@ replace(`${root}/src/main.ts`, 'createWebHashHistory()', 'createWebHashHistory(i
 // Solo el administrador de la empresa entra a los ajustes de AIRI (el servidor marca la sesion en el meta nexo-admin);
 // todos los usuarios conservan las pantallas del personaje.
 replace(`${root}/src/main.ts`, 'router.beforeEach((to, from) => {\n  if (to.path !== from.path)',
-  'router.beforeEach((to, from) => {\n  const nexoAvatarRoutes = [\'/settings/models\', \'/settings/airi-card\', \'/settings/characters\']\n  if (to.path.startsWith(\'/settings\') && document.querySelector<HTMLMetaElement>(\'meta[name="nexo-admin"]\')?.content !== \'true\' && !nexoAvatarRoutes.some(route => to.path === route || to.path.startsWith(route + \'/\')))\n    return \'/\'\n  if (to.path !== from.path)')
+  'router.beforeEach((to, from) => {\n  const nexoAvatarRoutes = [\'/settings/models\', \'/settings/model-library\', \'/settings/airi-card\', \'/settings/scene\', \'/settings/system/general\', \'/settings/system/color-scheme\', \'/settings/characters\']\n  if (to.path.startsWith(\'/settings\') && document.querySelector<HTMLMetaElement>(\'meta[name="nexo-admin"]\')?.content !== \'true\' && !nexoAvatarRoutes.some(route => to.path === route || to.path.startsWith(route + \'/\')))\n    return \'/\'\n  if (to.path !== from.path)')
 
 const app = `${root}/src/App.vue`
 // Nexo gates the entry document through Keycloak on every navigation.
@@ -165,7 +165,12 @@ async function configureNexoProviders() {
     hearing.activeTranscriptionModel = 'web-speech-api'
     localStorage.setItem(sttKey, '1')
   }
-  i18n.locale.value = 'es'
+  const nexoLanguageKey = 'nexo-language-default:' + (document.querySelector<HTMLMetaElement>('meta[name="nexo-profile"]')?.content ?? '')
+  if (!localStorage.getItem(nexoLanguageKey)) {
+    settings.language.value = 'es'
+    i18n.locale.value = 'es'
+    localStorage.setItem(nexoLanguageKey, '1')
+  }
   syncNexoRewrites()
   nexoLastSaved = JSON.stringify(nexoPayload())
   watchNexoSettings()
@@ -242,3 +247,362 @@ for (const name of ['localforage', 'airi-chat-assets', 'airi-memory', 'airi-reci
   replace(storage, `dbName: '${name}'`, `dbName: profileDatabase('${name}')`)
 replace(`${stageUI}/libs/pinia/setup-synced.ts`, "namespace: 'airi:stage:pinia',",
   `namespace: 'airi:stage:pinia:' + (typeof document === 'undefined' ? '' : ${profile} ?? ''),`)
+
+// Diseno del personaje por usuario: las tarjetas y los modelos 3D importados se guardan en la carpeta
+// "Asistente IA" del Nextcloud de cada persona (a traves del servidor) y se restauran al entrar desde
+// cualquier navegador. En el navegador solo queda una copia de trabajo, separada por perfil.
+const layoutBackground = 'packages/stage-layouts/src/stores/background.ts'
+replace(layoutBackground, "import { defineStore } from 'pinia'", `import { defineStore } from 'pinia'
+
+const nexoBackgroundProfile = typeof document === 'undefined' ? undefined : ${profile}
+const nexoBackgroundSuffix = nexoBackgroundProfile ? ':' + nexoBackgroundProfile : ''`)
+for (const key of ['gallery-options', 'gallery-active', 'sampled-color'])
+  replace(layoutBackground, `'settings/theme/background/${key}'`, `'settings/theme/background/${key}' + nexoBackgroundSuffix`)
+const cardModule = `${stageUI}/stores/modules/airi-card.ts`
+replace(cardModule, "const ACTIVE_CARD_ID_STORAGE_KEY = 'airi-card-active-id'",
+  `const nexoCardProfile = typeof document === 'undefined' ? undefined : ${profile}
+const nexoCardSuffix = nexoCardProfile ? ':' + nexoCardProfile : ''
+const ACTIVE_CARD_ID_STORAGE_KEY = 'airi-card-active-id' + nexoCardSuffix`)
+replace(cardModule, "useLocalStorageManualReset<Map<string, AiriCard>>('airi-cards',",
+  "useLocalStorageManualReset<Map<string, AiriCard>>('airi-cards' + nexoCardSuffix,")
+replace(app, "import { useDisplayModelsStore }", "import { useBackgroundStore as useSceneBackgroundStore } from '@proj-airi/stage-ui/stores/background'\nimport { useBackgroundStore as useLayoutBackgroundStore } from '@proj-airi/stage-layouts/stores/background'\nimport { storage } from '@proj-airi/stage-ui/database/storage'\nimport { useDisplayModelsStore }")
+replace(app, "await startup.run('auth', () => authStore.initialize())",
+  "await startup.run('auth', () => authStore.initialize())\n    await nexoRestoreDesign().catch(error => console.error('Nexo design restore failed:', error))")
+replace(app, "await configureNexoStageModel()\n    await startup.run('modelSelection'",
+  "await configureNexoStageModel()\n    await nexoStartDesignSync()\n    await startup.run('modelSelection'")
+replace(app, 'async function configureNexoStageModel() {', `const nexoDesignProfile = document.querySelector<HTMLMetaElement>('meta[name="nexo-profile"]')?.content ?? ''
+const nexoDesignSuffix = nexoDesignProfile ? ':' + nexoDesignProfile : ''
+const nexoCardsKey = 'airi-cards' + nexoDesignSuffix
+const nexoActiveKey = 'airi-card-active-id' + nexoDesignSuffix
+const nexoDirtyKey = 'nexo-design-dirty' + nexoDesignSuffix
+const nexoUploadedKey = 'nexo-design-uploaded' + nexoDesignSuffix
+// Todos los formatos que AIRI importa como un solo archivo: Live2D, VRM, Spine, Tachie y MMD (PMX y PMD).
+const nexoModelFormats = ['live2d-zip', 'vrm', 'spine-zip', 'tachie-zip', 'pmx-zip', 'pmd']
+const nexoBackgroundSettings = ['settings/theme/background/gallery-options', 'settings/theme/background/gallery-active', 'settings/theme/background/sampled-color']
+let nexoLayoutBackground: ReturnType<typeof useLayoutBackgroundStore> | undefined
+let nexoBackgroundKnown = new Set<string>()
+let nexoSceneBackground: ReturnType<typeof useSceneBackgroundStore> | undefined
+let nexoSceneKnown = new Set<string>()
+// Preferencias de la interfaz: tema, idioma y esquema de colores.
+const nexoPreferenceKeys = ['settings/language', 'settings/theme/colors/hue', 'settings/theme/colors/hue-dynamic', 'vueuse-color-scheme']
+let nexoPreferenceSignature = ''
+
+function nexoPreferences() {
+  const values: Record<string, string> = {}
+  for (const name of nexoPreferenceKeys) {
+    const value = localStorage.getItem(name)
+    if (value !== null)
+      values[name] = value
+  }
+  return values
+}
+
+function nexoScenes() {
+  nexoSceneBackground ??= useSceneBackgroundStore()
+  return nexoSceneBackground
+}
+
+// Escenas de la galeria del personaje (pagina Escenas): las subidas por el usuario tienen tipo scene.
+function nexoCustomScenes() {
+  return [...nexoScenes().entries.values()].filter(entry => entry.type === 'scene' && entry.id.startsWith('bg-'))
+}
+
+function nexoLayout() {
+  nexoLayoutBackground ??= useLayoutBackgroundStore()
+  return nexoLayoutBackground
+}
+
+function nexoBackgroundFile(id: string) {
+  return id.replace(/[^A-Za-z0-9_-]/g, '_') + '.img'
+}
+
+// Los fondos personalizados son los que el usuario importa (prefijo background-); los predefinidos no se guardan.
+function nexoCustomBackgrounds() {
+  return nexoLayout().options.filter(option => option.removable && option.id.startsWith('background-'))
+}
+let nexoDesignRev = 0
+let nexoDesignTimer: ReturnType<typeof setTimeout> | undefined
+let nexoDesignQueue: Promise<void> = Promise.resolve()
+let nexoDesignStarted = false
+
+function nexoDesignUrl(name: string) {
+  return '/airi/api/' + encodeURIComponent(nexoTenant) + '/design/' + encodeURIComponent(name)
+}
+
+function nexoModelFile(id: string, format: string) {
+  return id.replace(/[^A-Za-z0-9_-]/g, '_') + (format === 'vrm' ? '.vrm' : '.zip')
+}
+
+function nexoUploaded(): string[] {
+  try { return JSON.parse(localStorage.getItem(nexoUploadedKey) ?? '[]') }
+  catch { return [] }
+}
+
+// Al entrar: si el usuario ya tiene su diseno en Nextcloud, ese es el que manda (salvo cambios locales sin subir).
+async function nexoRestoreDesign() {
+  if (!nexoTenant)
+    return
+  // Cambios locales sin subir: mandan sobre lo guardado; se suben al terminar el arranque.
+  if (localStorage.getItem(nexoDirtyKey))
+    return
+  const response = await nexoNativeFetch(nexoDesignUrl('personaje.json')).catch(() => undefined)
+  if (response?.status === 404) {
+    localStorage.setItem(nexoDirtyKey, '1')
+    return
+  }
+  if (!response?.ok)
+    return
+  const design = await response.json().catch(() => undefined)
+  if (!design || typeof design.cards !== 'string')
+    return
+  const uploaded = new Set(nexoUploaded())
+  for (const model of design.models ?? []) {
+    const key = 'device:' + model.id
+    uploaded.add(model.id)
+    if (await storage.hasItem(key))
+      continue
+    const blob = await nexoNativeFetch(nexoDesignUrl(model.remote)).then(reply => reply.ok ? reply.blob() : undefined).catch(() => undefined)
+    if (!blob)
+      continue
+    await storage.setItemRaw(key, {
+      ...model.meta,
+      id: model.id,
+      type: 'file',
+      file: new File([blob], model.fileName, { type: model.fileType }),
+    })
+  }
+  for (const background of design.backgrounds ?? []) {
+    const key = 'device:' + background.id
+    uploaded.add(background.id)
+    if (await storage.hasItem(key))
+      continue
+    const blob = await nexoNativeFetch(nexoDesignUrl(background.remote)).then(reply => reply.ok ? reply.blob() : undefined).catch(() => undefined)
+    if (!blob)
+      continue
+    await storage.setItemRaw(key, { ...background.meta, id: background.id, file: new File([blob], background.id, { type: background.fileType }) })
+  }
+  for (const scene of design.scenes ?? []) {
+    const key = 'device:' + scene.id
+    uploaded.add(scene.id)
+    if (await storage.hasItem(key))
+      continue
+    const blob = await nexoNativeFetch(nexoDesignUrl(scene.remote)).then(reply => reply.ok ? reply.blob() : undefined).catch(() => undefined)
+    if (!blob)
+      continue
+    await storage.setItemRaw(key, { ...scene.meta, id: scene.id, blob: new File([blob], scene.id, { type: scene.fileType }) })
+  }
+  for (const name of nexoPreferenceKeys) {
+    const value = design.preferences?.[name]
+    if (typeof value !== 'string')
+      continue
+    localStorage.setItem(name, value)
+    window.dispatchEvent(new StorageEvent('storage', { key: name, newValue: value, storageArea: localStorage }))
+  }
+  if (design.preferences?.['settings/language'])
+    localStorage.setItem('nexo-language-default:' + nexoDesignProfile, '1')
+  for (const name of nexoBackgroundSettings) {
+    const value = design.backgroundSettings?.[name]
+    if (typeof value !== 'string')
+      continue
+    localStorage.setItem(name + nexoDesignSuffix, value)
+    // Si la tienda de fondos ya existe, se entera por el mismo aviso que usa entre pestanas.
+    window.dispatchEvent(new StorageEvent('storage', { key: name + nexoDesignSuffix, newValue: value, storageArea: localStorage }))
+  }
+  localStorage.setItem(nexoUploadedKey, JSON.stringify([...uploaded]))
+  localStorage.setItem(nexoCardsKey, design.cards)
+  if (design.active)
+    localStorage.setItem(nexoActiveKey, design.active)
+  // El diseno guardado ya incluye el personaje inicial: no se vuelve a aplicar encima.
+  localStorage.setItem('nexo-card-oshin-v3:' + nexoDesignProfile, '1')
+  localStorage.setItem('nexo-initial-avatar:' + nexoDesignProfile, '1')
+  cardStore.cards = new Map(JSON.parse(design.cards))
+  await nexoLayout().loadFromIndexedDb()
+  await nexoScenes().initializeStore()
+  if (design.active)
+    cardStore.activeCardId = design.active
+}
+
+// Marca que la copia local sigue siendo la de esta sesion. Si desaparece (alguien limpio el
+// almacenamiento del navegador), subir lo que quede borraria el diseno guardado: en su lugar se recarga y se restaura.
+const nexoSentinelKey = 'nexo-design-sentinel' + nexoDesignSuffix
+
+function nexoLocalWiped() {
+  if (localStorage.getItem(nexoSentinelKey))
+    return false
+  clearTimeout(nexoDesignTimer)
+  location.reload()
+  return true
+}
+
+async function nexoPushDesign() {
+  if (nexoLocalWiped())
+    return
+  const revision = nexoDesignRev
+  try {
+    const uploaded = new Set(nexoUploaded())
+    const models: Array<Record<string, any>> = []
+    for (const model of displayModelsStore.displayModels) {
+      if (model.type !== 'file' || !nexoModelFormats.includes(model.format))
+        continue
+      const remote = nexoModelFile(model.id, model.format)
+      if (!uploaded.has(model.id)) {
+        const reply = await nexoNativeFetch(nexoDesignUrl(remote), {
+          method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: model.file,
+        })
+        if (!reply.ok)
+          throw new Error(String(reply.status))
+        uploaded.add(model.id)
+        localStorage.setItem(nexoUploadedKey, JSON.stringify([...uploaded]))
+      }
+      models.push({
+        id: model.id,
+        remote,
+        fileName: model.file.name,
+        fileType: model.file.type,
+        meta: { format: model.format, name: model.name, previewImage: model.previewImage, importedAt: model.importedAt },
+      })
+    }
+    const backgrounds: Array<Record<string, any>> = []
+    for (const option of nexoCustomBackgrounds()) {
+      const raw: any = await storage.getItemRaw('device:' + option.id)
+      if (!(raw?.file instanceof Blob))
+        continue
+      const remote = nexoBackgroundFile(option.id)
+      if (!uploaded.has(option.id)) {
+        const reply = await nexoNativeFetch(nexoDesignUrl(remote), {
+          method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: raw.file,
+        })
+        if (!reply.ok)
+          throw new Error(String(reply.status))
+        uploaded.add(option.id)
+        localStorage.setItem(nexoUploadedKey, JSON.stringify([...uploaded]))
+      }
+      const { file, src, component, ...meta } = raw
+      backgrounds.push({ id: option.id, remote, fileType: file.type, meta })
+    }
+    const scenes: Array<Record<string, any>> = []
+    for (const entry of nexoCustomScenes()) {
+      const raw: any = await storage.getItemRaw('device:' + entry.id)
+      if (!(raw?.blob instanceof Blob))
+        continue
+      const remote = nexoBackgroundFile(entry.id)
+      if (!uploaded.has(entry.id)) {
+        const reply = await nexoNativeFetch(nexoDesignUrl(remote), {
+          method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: raw.blob,
+        })
+        if (!reply.ok)
+          throw new Error(String(reply.status))
+        uploaded.add(entry.id)
+        localStorage.setItem(nexoUploadedKey, JSON.stringify([...uploaded]))
+      }
+      const { blob, url, ...meta } = raw
+      scenes.push({ id: entry.id, remote, fileType: blob.type, meta })
+    }
+    const backgroundSettings: Record<string, string> = {}
+    for (const name of nexoBackgroundSettings) {
+      const value = localStorage.getItem(name + nexoDesignSuffix)
+      if (value !== null)
+        backgroundSettings[name] = value
+    }
+    const reply = await nexoNativeFetch(nexoDesignUrl('personaje.json'), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        version: 1,
+        cards: localStorage.getItem(nexoCardsKey) ?? '',
+        active: localStorage.getItem(nexoActiveKey) ?? '',
+        models,
+        backgrounds,
+        scenes,
+        backgroundSettings,
+        preferences: nexoPreferences(),
+      }),
+    })
+    if (!reply.ok)
+      throw new Error(String(reply.status))
+    if (revision === nexoDesignRev)
+      localStorage.removeItem(nexoDirtyKey)
+  }
+  catch (error) {
+    console.error('Nexo design save failed:', error)
+    toast.error('No se pudo guardar tu personaje en Nextcloud. Se reintentará.')
+    nexoScheduleDesign(30000)
+  }
+}
+
+function nexoScheduleDesign(delay = 2500) {
+  if (nexoLocalWiped())
+    return
+  nexoDesignRev++
+  localStorage.setItem(nexoDirtyKey, '1')
+  clearTimeout(nexoDesignTimer)
+  nexoDesignTimer = setTimeout(() => {
+    nexoDesignQueue = nexoDesignQueue.then(nexoPushDesign)
+  }, delay)
+}
+
+async function nexoStartDesignSync() {
+  if (!nexoTenant || nexoDesignStarted)
+    return
+  nexoDesignStarted = true
+  // Con los fondos cargados, el indice que se sube nunca omite los que ya existen.
+  await nexoLayout().loadFromIndexedDb()
+  nexoBackgroundKnown = new Set(nexoCustomBackgrounds().map(option => option.id))
+  await nexoScenes().initializeStore()
+  nexoSceneKnown = new Set(nexoCustomScenes().map(entry => entry.id))
+  nexoPreferenceSignature = JSON.stringify(nexoPreferences())
+  // Tema, idioma y colores se guardan en localStorage; se revisan cada pocos segundos.
+  localStorage.setItem(nexoSentinelKey, '1')
+  setInterval(() => {
+    if (nexoLocalWiped())
+      return
+    const signature = JSON.stringify(nexoPreferences())
+    if (signature === nexoPreferenceSignature)
+      return
+    nexoPreferenceSignature = signature
+    nexoScheduleDesign()
+  }, 3000)
+  if (localStorage.getItem(nexoDirtyKey))
+    nexoScheduleDesign()
+  watch(
+    [() => cardStore.cards, () => cardStore.activeCardId, () => displayModelsStore.displayModels.map(model => model.id).join(),
+      () => nexoLayout().options.map(option => option.id + ':' + option.blur).join(), () => nexoLayout().selectedId,
+      () => nexoCustomScenes().map(entry => entry.id).join()],
+    () => nexoScheduleDesign(),
+    { deep: true },
+  )
+  watch(() => nexoCustomScenes().map(entry => entry.id), (ids) => {
+    const uploaded = new Set(nexoUploaded())
+    for (const id of nexoSceneKnown) {
+      if (ids.includes(id))
+        continue
+      uploaded.delete(id)
+      void nexoNativeFetch(nexoDesignUrl(nexoBackgroundFile(id)), { method: 'DELETE' }).catch(() => undefined)
+    }
+    nexoSceneKnown = new Set(ids)
+    localStorage.setItem(nexoUploadedKey, JSON.stringify([...uploaded]))
+  })
+  watch(() => nexoCustomBackgrounds().map(option => option.id), (ids) => {
+    const uploaded = new Set(nexoUploaded())
+    for (const id of nexoBackgroundKnown) {
+      if (ids.includes(id))
+        continue
+      uploaded.delete(id)
+      void nexoNativeFetch(nexoDesignUrl(nexoBackgroundFile(id)), { method: 'DELETE' }).catch(() => undefined)
+    }
+    nexoBackgroundKnown = new Set(ids)
+    localStorage.setItem(nexoUploadedKey, JSON.stringify([...uploaded]))
+  })
+  displayModelsStore.onDisplayModelsDeleted((ids: string[]) => {
+    const uploaded = new Set(nexoUploaded())
+    for (const id of ids) {
+      uploaded.delete(id)
+      for (const format of ['vrm', 'live2d-zip']) {
+        void nexoNativeFetch(nexoDesignUrl(nexoModelFile(id, format)), { method: 'DELETE' }).catch(() => undefined)
+      }
+    }
+    localStorage.setItem(nexoUploadedKey, JSON.stringify([...uploaded]))
+  })
+}
+
+async function configureNexoStageModel() {`)
