@@ -366,7 +366,9 @@ Keycloak. Las salas Jitsi permanecen separadas por empresa.
 
 Se abre desde el menú de Nextcloud, en **Asistente IA**, dentro de Nextcloud y sin
 ocupar toda la pantalla. El personaje por defecto es **Oshin** (se pronuncia «O
-shin»), con avatar 3D.
+shin»), con avatar 3D propio: antes de levantar el servicio, copia el modelo en
+`assistant/vrm-optimized/Oshin.vrm`. Tras cambiarlo, ejecuta
+`docker compose up -d --force-recreate assistant` y recarga con Ctrl + F5.
 
 El proveedor habilita la función por empresa mediante `ai_provider` en el registro.
 Después, el administrador entra en **Sectores y usuarios** y concede acceso a **Todos**
@@ -391,7 +393,7 @@ usan el grupo ordinario `<empresa>-servicio-asistente-ia` de Nextcloud/Keycloak,
   la sesión caduca, vuelve a abrir el asistente para seguir sincronizando. Límites:
   8 MB para `personaje.json` y 128 MB por modelo o fondo.
 - **Nombre y personalidad.** La tarjeta de Oshin en AIRI define el personaje que se
-  ve, y el prompt del servidor (`SYSTEM_PROMPT` en `assistant/providers.py`) define
+  ve, y el prompt del servidor (`systemPrompt` en `assistant/providers.go`) define
   cómo responde el modelo: se llama Oshin y conserva su personalidad (curiosa,
   divertida, sarcástica en tono suave, despistada y con miedo a las alturas, y habla
   en español de Perú). Para

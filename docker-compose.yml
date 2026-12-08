@@ -143,7 +143,8 @@ services:
       - assistant_data:/data
       # VRM optimizados (texturas 4096->2048, ~600MB a ~150MB VRAM por instancia)
       - ./assistant/vrm-optimized/AvatarSample_B-Cgr_Y5fe.vrm:/app/stage/assets/AvatarSample_B-Cgr_Y5fe.vrm:ro
-      - ./assistant/vrm-optimized/AvatarSample_A-BNRNjuVT.vrm:/app/stage/assets/AvatarSample_A-BNRNjuVT.vrm:ro
+      # Oshin reemplaza al preset AvatarSample_A (preset-vrm-1), el personaje por defecto del asistente.
+      - ./assistant/vrm-optimized/Oshin.vrm:/app/stage/assets/AvatarSample_A-BNRNjuVT.vrm:ro
     security_opt: [ "no-new-privileges:true" ]
     healthcheck:
       test: [ "CMD", "/app/assistant", "--healthcheck" ]
