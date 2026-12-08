@@ -246,7 +246,7 @@ def render_keycloak(tenant: dict) -> None:
              "otpPolicyDigits": 6, "otpPolicyPeriod": 30,
              "requiredActions": [{"alias": "CONFIGURE_TOTP", "name": "Configure OTP",
                                   "providerId": "CONFIGURE_TOTP", "enabled": True,
-                                  "defaultAction": True, "priority": 10, "config": {}}],
+                                  "defaultAction": False, "priority": 10, "config": {}}],
              "groups": groups, "clients": clients}
     (target / "realm.json.template").write_text(json.dumps(realm, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 

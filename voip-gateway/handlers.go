@@ -724,7 +724,6 @@ func (a *App) internalSync(w http.ResponseWriter, r *http.Request) {
 				"firstName":       first,
 				"lastName":        last,
 				"email":           valueString(data, "email"),
-				"requiredActions": []string{"CONFIGURE_TOTP"},
 				"credentials": []map[string]any{{
 					"type": "password", "temporary": true, "value": password,
 				}},
@@ -864,13 +863,11 @@ func truthy(value any) bool {
 }
 
 func splitDisplayName(display string) (string, string) {
-	first, rest, found := strings.Cut(display, " ")
-	if !found {
-		return display, "-"
-	}
+	first, rest, _ := strings.Cut(display, " ")
 	last := strings.TrimSpace(rest)
-	if last == "" {
-		last = "-"
+	// "-" era el apellido de relleno antiguo; Nextcloud lo devolvía en el nombre.
+	if last == "-" {
+		last = ""
 	}
 	return first, last
 }

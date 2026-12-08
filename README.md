@@ -143,9 +143,12 @@ Keycloak. El administrador de empresa escribe un nombre corto en **Cuentas** (po
 ejemplo, `kent`) y Nextcloud antepone el identificador de la empresa (`acme.kent`).
 La clave inicial se replica a Keycloak como temporal y debe cambiarse en el primer
 acceso. Para iniciar sesión, se usa el identificador de la cuenta, no el nombre
-mostrado ni el correo del administrador que creó al usuario. En el primer acceso,
-Keycloak solicita registrar TOTP con una aplicación autenticadora y usar el código
-de seis dígitos.
+mostrado ni el correo del administrador que creó al usuario. El segundo factor
+(TOTP) es obligatorio solo para los administradores de empresa y el proveedor; los
+usuarios entran con su contraseña.
+
+Nextcloud queda por defecto en Español (México) con formato regional de Perú, y su
+sesión no usa «recordarme»: dura como máximo 8 horas de inactividad.
 
 Los usuarios del modo tradicional (realm **nexo**) se crean desde la consola de
 Keycloak, no desde `.env`, Nextcloud ni Matrix:

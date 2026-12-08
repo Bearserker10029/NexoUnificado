@@ -167,13 +167,42 @@ func (k *kcClient) findLoginProvider(ctx context.Context, identifier string) (in
 			if len(users) == 0 {
 				continue
 			}
-			if err := k.requireTOTP(ctx, realm.realm, token, users[0]); err != nil {
+			// El segundo factor solo es obligatorio para administradores y proveedor.
+			if err := k.requireAdminTOTP(ctx, realm.realm, token, users[0]); err != nil {
 				return 0, err
 			}
 			return realm.providerID, nil
 		}
 	}
 	return 0, nil
+}
+
+// requireAdminTOTP exige TOTP a las cuentas del proveedor (realm "nexo") y a
+// los miembros de <empresa>-administradores; el resto entra solo con contraseña.
+func (k *kcClient) requireAdminTOTP(ctx context.Context, realm, token string, candidate map[string]any) error {
+	tenant, isTenant := strings.CutPrefix(realm, "nexo-")
+	if !isTenant {
+		return k.requireTOTP(ctx, realm, token, candidate)
+	}
+	userID, _ := candidate["id"].(string)
+	if userID == "" {
+		return nil
+	}
+	raw, err := k.request(ctx, http.MethodGet,
+		"/admin/realms/"+url.PathEscape(realm)+"/users/"+url.PathEscape(userID)+"/groups", token, nil)
+	if err != nil {
+		return err
+	}
+	var groups []kcGroup
+	if err := json.Unmarshal(raw, &groups); err != nil {
+		return err
+	}
+	for _, group := range groups {
+		if group.Name == tenant+"-administradores" {
+			return k.requireTOTP(ctx, realm, token, candidate)
+		}
+	}
+	return nil
 }
 
 func (k *kcClient) requireTOTP(ctx context.Context, realm, token string, candidate map[string]any) error {

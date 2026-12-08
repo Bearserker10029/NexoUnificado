@@ -716,7 +716,7 @@ func TestInternalSyncAuthorizationAndActions(t *testing.T) {
 	}
 }
 
-func TestEntrarSearchesRealmAndRequiresTOTP(t *testing.T) {
+func TestEntrarSearchesRealmWithoutTOTPForUsers(t *testing.T) {
 	fake := newFakeKeycloak()
 	fake.users["beta.user"] = map[string]any{
 		"id": "u1", "username": "beta.user", "email": "beta@example.test",
@@ -739,7 +739,7 @@ func TestEntrarSearchesRealmAndRequiresTOTP(t *testing.T) {
 	}
 	user := fake.users["beta.user"]
 	actions, _ := user["requiredActions"].([]any)
-	if len(actions) != 1 || actions[0] != "CONFIGURE_TOTP" {
+	if len(actions) != 0 {
 		t.Fatalf("requiredActions = %v", actions)
 	}
 	recorder = httptest.NewRecorder()

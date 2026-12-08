@@ -266,9 +266,8 @@ Entrega al administrador su usuario y la clave temporal por un canal seguro.
 5. La cuenta se crea también en Keycloak. Entrega al usuario su identificador y la
    clave temporal por un canal seguro. Para entrar, debe usar el identificador
    (`acme.kent`), no el nombre mostrado ni el correo del administrador que creó
-   la cuenta. Keycloak pedirá cambiar la clave y configurar TOTP antes de abrir
-   Nextcloud. La persona debe tener una aplicación autenticadora lista para
-   escanear el QR y registrar el código de seis dígitos.
+   la cuenta. Keycloak pedirá cambiar la clave antes de abrir Nextcloud. Solo los
+   administradores deben además configurar TOTP con una aplicación autenticadora.
 
 El administrador de empresa solo puede ver y gestionar los grupos y usuarios de su
 empresa.
@@ -291,8 +290,9 @@ inicial y las políticas de Keycloak se aplican siempre.
 
 - **Primer acceso del usuario:** abre `https://TU_IP:8443/`, escribe su ID completo
   (por ejemplo, `acme.kent`) y su clave temporal, y elige una clave nueva cuando
-  Keycloak lo pida. Luego escanea el QR de **Configure OTP** con una aplicación
-  autenticadora y confirma el código de seis dígitos. Si Edge completa
+  Keycloak lo pida. Si es administrador, además escanea el QR de **Configure OTP**
+  con una aplicación autenticadora y confirma el código de seis dígitos. En Keycloak
+  el usuario no se edita: para cambiarlo se usa **← Volver**. Si Edge completa
   automáticamente el correo del administrador, reemplázalo por el ID de la cuenta
   nueva antes de continuar.
 - **Cerrar sesión:** termina también la sesión de Keycloak y borra las cookies del
@@ -484,7 +484,7 @@ docker compose logs asterisk
   al crearla, no el correo o la clave del administrador. Si el usuario o la clave
   se corrigieron después de crear la cuenta, restablece la contraseña en **Cuentas**
   y vuelve a intentar el acceso.
-- **No aparece la configuración TOTP en el primer acceso:** vuelve a entrar por
+- **No aparece la configuración TOTP a un administrador:** vuelve a entrar por
   `https://TU_IP:8443/voip-sso/entrar` para que el portal detecte la cuenta y asigne
   el enrolamiento pendiente. Comprueba también que el contenedor
   `nexo-keycloak-totp-init` terminó con código 0 (`docker compose ps --all`).

@@ -85,6 +85,20 @@ echo "y recarga nginx (\"docker exec nexo-proxy nginx -s reload\")."
 # tambien y no hay forma de entrar como nexo_admin desde el navegador.
 occ_set_bool_verified hide_login_form false
 
+# Idioma y formato por defecto.
+occ "config:system:set default_language --value=es_MX"
+occ "config:system:set default_locale --value=es_PE"
+
+# La sesion de Nextcloud no debe sobrevivir a la de Keycloak: sin "recordarme"
+# (por defecto 15 dias) se vuelve a pedir la clave tras cerrar el navegador y
+# los demas servicios (AIRI, chat) no quedan desincronizados.
+occ "config:system:set remember_login_cookie_lifetime --value=0 --type=integer"
+occ "config:system:set session_lifetime --value=28800 --type=integer"
+occ_set_bool_verified session_keepalive false
+
+# Sin el contacto de ejemplo ("Leon Green") en las cuentas nuevas.
+occ "config:app:set dav enableDefaultContact --value=no"
+
 echo "Proveedor OIDC 'keycloak' configurado en Nextcloud."
 echo "Entrada normal: raiz o /docs/login, directo a Keycloak (sin boton de por medio)."
 echo "Entrada de nexo_admin (cuenta local, fuera de Keycloak): /docs/admin-login."

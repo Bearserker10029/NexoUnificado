@@ -3,3 +3,6 @@ input[type="password"]::-ms-reveal,
 input[type="password"]::-ms-clear {
   display: none;
 }
+
+.nexo-back { display: block; margin-top: 1rem; text-align: center; }
+#username[readonly] { opacity: 0.7; cursor: default; }
