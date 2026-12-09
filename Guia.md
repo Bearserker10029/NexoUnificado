@@ -384,7 +384,8 @@ usan el grupo ordinario `<empresa>-servicio-asistente-ia` de Nextcloud/Keycloak,
   modelo 3D o Live2D (incluida la biblioteca de modelos), fondos, escenas, tema,
   idioma y esquema de colores. Los ajustes de modelo y voz de IA solo los ve el
   administrador de la empresa: si configura su propia API de chat o de voz, se aplica
-  a toda la empresa y se guarda en el servidor.
+  a toda la empresa y se guarda en el servidor. Al editar una tarjeta, la pestaña
+  **Módulos** tampoco aparece a los usuarios normales.
 - **Tu diseño en Nextcloud.** Lo que personalizas se guarda en tu Nextcloud, en la
   carpeta **Asistente IA** (`personaje.json` y un archivo por modelo, fondo o escena),
   y se restaura al entrar desde otro navegador o equipo. Puedes importar tus propios

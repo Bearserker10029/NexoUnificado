@@ -200,10 +200,21 @@ replace(app, 'async function loadStartup() {', `async function configureNexoStag
     if (current && await cardStore.updateCard('default', { name: 'Oshin', description }))
       localStorage.setItem(cardKey, '1')
   }
+  // Antes Oshin usaba el preset AvatarSample_A: sus tarjetas pasan al modelo propio. Al quedar la
+  // referencia guardada en la tarjeta no se repite, y quien vuelva a elegir AvatarSample_A lo conserva.
+  for (const [id, card] of [...cardStore.cards]) {
+    const airi = card.extensions?.airi
+    const models = airi?.avatarModels ?? []
+    const current = models.find(model => model.id === airi?.defaultAvatarModelId)?.displayModelId
+    // Tambien las que quedaron con Hiyori, el modelo de fabrica de AIRI.
+    if (card.name === 'Oshin' && (current === 'preset-vrm-1' || current === 'preset-live2d-1') &&!models.some(model => model.displayModelId === 'preset-vrm-oshin')
+      && await cardStore.updateCard(id, {} as any, 'preset-vrm-oshin'))
+      localStorage.setItem('nexo-design-dirty' + (profile ? ':' + profile : ''), '1')
+  }
   const key = 'nexo-initial-avatar:' + profile
   if (localStorage.getItem(key))
     return
-  await cardStore.setActiveCardDefaultAvatarModel('preset-vrm-1')
+  await cardStore.setActiveCardDefaultAvatarModel('preset-vrm-oshin')
   localStorage.setItem(key, '1')
 }
 
@@ -265,7 +276,7 @@ const nexoCardSuffix = nexoCardProfile ? ':' + nexoCardProfile : ''
 const ACTIVE_CARD_ID_STORAGE_KEY = 'airi-card-active-id' + nexoCardSuffix`)
 replace(cardModule, "useLocalStorageManualReset<Map<string, AiriCard>>('airi-cards',",
   "useLocalStorageManualReset<Map<string, AiriCard>>('airi-cards' + nexoCardSuffix,")
-replace(app, "import { useDisplayModelsStore }", "import { useBackgroundStore as useSceneBackgroundStore } from '@proj-airi/stage-ui/stores/background'\nimport { useBackgroundStore as useLayoutBackgroundStore } from '@proj-airi/stage-layouts/stores/background'\nimport { storage } from '@proj-airi/stage-ui/database/storage'\nimport { useDisplayModelsStore }")
+replace(app, "import { useDisplayModelsStore }", "import { reactive as nexoReactive } from 'vue'\nimport { useBackgroundStore as useSceneBackgroundStore } from '@proj-airi/stage-ui/stores/background'\nimport { useBackgroundStore as useLayoutBackgroundStore } from '@proj-airi/stage-layouts/stores/background'\nimport { storage } from '@proj-airi/stage-ui/database/storage'\nimport { useDisplayModelsStore }")
 replace(app, "await startup.run('auth', () => authStore.initialize())",
   "await startup.run('auth', () => authStore.initialize())\n    await nexoRestoreDesign().catch(error => console.error('Nexo design restore failed:', error))")
 replace(app, "await configureNexoStageModel()\n    await startup.run('modelSelection'",
@@ -415,7 +426,8 @@ async function nexoRestoreDesign() {
   // El diseno guardado ya incluye el personaje inicial: no se vuelve a aplicar encima.
   localStorage.setItem('nexo-card-oshin-v3:' + nexoDesignProfile, '1')
   localStorage.setItem('nexo-initial-avatar:' + nexoDesignProfile, '1')
-  cardStore.cards = new Map(JSON.parse(design.cards))
+  // Debe ser reactive: con un Map simple AIRI no detecta los cambios posteriores y no los aplica ni guarda.
+  cardStore.cards = nexoReactive(new Map(JSON.parse(design.cards)))
   await nexoLayout().loadFromIndexedDb()
   await nexoScenes().initializeStore()
   if (design.active)
@@ -606,3 +618,13 @@ async function nexoStartDesignSync() {
 }
 
 async function configureNexoStageModel() {`)
+
+// Editor de tarjetas: los modulos (modelos de IA y voz) solo los cambia el administrador de la empresa.
+// Los usuarios normales conservan el resto de la tarjeta; al guardar se mantienen los modulos que ya tenia.
+replace('packages/stage-pages/src/pages/settings/airi-card/components/CardEditor.vue',
+  "  { id: 'modules', label: t('settings.pages.card.modules'), icon: 'i-solar:widget-4-bold-duotone' },\n",
+  "  ...(document.querySelector<HTMLMetaElement>('meta[name=\"nexo-admin\"]')?.content === 'true'\n    ? [{ id: 'modules', label: t('settings.pages.card.modules'), icon: 'i-solar:widget-4-bold-duotone' }]\n    : []),\n")
+
+// Modelo propio Oshin, junto a los predefinidos. Los archivos los monta docker-compose.yml en stage/nexo/.
+replace(`${stageUI}/stores/display-models.ts`, 'const displayModelsPresets: DisplayModel[] = [',
+  "const displayModelsPresets: DisplayModel[] = [\n  { id: 'preset-vrm-oshin', format: DisplayModelFormat.VRM, type: 'url', url: '/airi/stage/nexo/Oshin.vrm', name: 'Oshin', previewImage: '/airi/stage/nexo/Oshin-preview.png', importedAt: 1733113886841 },")
