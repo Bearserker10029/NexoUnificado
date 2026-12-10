@@ -76,6 +76,83 @@ if (form) {
     if (autoplay.checked) void loadAudio();
   }
 
+  // Guarda la respuesta como archivo de Nextcloud escrito por la cuenta
+  // "Asistente IA" de la empresa y compartido con quien pregunta.
+  function addSave(message, answer) {
+    const wrap = document.createElement("div");
+    wrap.className = "save";
+    const name = document.createElement("input");
+    name.type = "text";
+    name.maxLength = 80;
+    name.placeholder = "Nombre del archivo (.md o .txt)";
+    name.setAttribute("aria-label", "Nombre del archivo");
+    const save = document.createElement("button");
+    save.type = "button";
+    save.textContent = "Guardar en Archivos";
+    const saveStatus = document.createElement("p");
+    saveStatus.setAttribute("role", "status");
+    saveStatus.hidden = true;
+    wrap.append(name, save, saveStatus);
+    message.append(wrap);
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      saveStatus.hidden = true;
+      try {
+        const response = await post("/save", { text: answer.text, ticket: answer.speech_ticket, name: name.value });
+        const saved = await response.json();
+        saveStatus.textContent = "Guardado como «" + saved.name + "». Lo verás en Archivos, en Compartido contigo.";
+      } catch (error) {
+        saveStatus.textContent = error.message;
+      } finally {
+        saveStatus.hidden = false;
+        save.disabled = false;
+      }
+    });
+  }
+
+  // Propuesta de crear o editar un archivo: se ve completa y solo se ejecuta al aprobarla.
+  function addAction(message, answer) {
+    let action;
+    try {
+      action = JSON.parse(answer.action);
+    } catch (error) {
+      return;
+    }
+    const box = document.createElement("div");
+    box.className = "save";
+    const summary = document.createElement("p");
+    summary.style.flexBasis = "100%";
+    summary.textContent = action.accion === "crear"
+      ? "Crear «" + action.nombre + "»:\n" + action.contenido
+      : "Editar «" + action.nombre + "»:\nCambiar: " + action.buscar + "\nPor: " + (action.reemplazar || "(vacío)");
+    const apply = document.createElement("button");
+    apply.type = "button";
+    apply.textContent = "Aplicar";
+    const discard = document.createElement("button");
+    discard.type = "button";
+    discard.textContent = "Descartar";
+    const result = document.createElement("p");
+    result.setAttribute("role", "status");
+    result.hidden = true;
+    box.append(summary, apply, discard, result);
+    message.append(box);
+    apply.addEventListener("click", async () => {
+      apply.disabled = discard.disabled = true;
+      try {
+        const response = await post("/apply", { action: answer.action, ticket: answer.action_ticket });
+        const done = await response.json();
+        result.textContent = done.message || "Hecho.";
+        discard.remove();
+      } catch (error) {
+        result.textContent = error.message;
+        apply.disabled = false;
+        discard.disabled = false;
+      }
+      result.hidden = false;
+    });
+    discard.addEventListener("click", () => box.remove());
+  }
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const text = question.value.trim();
@@ -93,6 +170,8 @@ if (form) {
       question.value = "";
       status.hidden = true;
       addSpeech(reply, answer);
+      if (answer.can_save) addSave(reply, answer);
+      if (answer.action) addAction(reply, answer);
     } catch (error) {
       message.remove();
       status.textContent = error.message;

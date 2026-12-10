@@ -16,6 +16,26 @@ type Tenant struct {
 	RangePrefix int             `json:"range_prefix"`
 	Services    []string        `json:"services"`
 	AIProvider  json.RawMessage `json:"ai_provider"`
+	// OrgType es "empresa" (por defecto) o "educacion". InstitutionKind solo
+	// aplica a educación: "colegio" atiende menores de edad.
+	OrgType         string `json:"org_type"`
+	InstitutionKind string `json:"institution_kind"`
+}
+
+// IsEducation indica si la organización es una institución educativa.
+func (t Tenant) IsEducation() bool { return t.OrgType == "educacion" }
+
+// EducationRoles son los grupos de Keycloak (sin el prefijo de la
+// institución) que dan acceso al aula. Los apoderados solo existen en colegios.
+func (t Tenant) EducationRoles() []string {
+	if !t.IsEducation() {
+		return nil
+	}
+	roles := []string{"docentes", "alumnos"}
+	if t.InstitutionKind == "colegio" {
+		roles = append(roles, "apoderados")
+	}
+	return roles
 }
 
 // HasAssistantService mirrors the Python check

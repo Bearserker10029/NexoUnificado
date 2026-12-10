@@ -56,7 +56,7 @@ El servicio Go crea y actualiza sus tablas al arrancar:
 
 Los datos de todas las empresas comparten la base, pero cada consulta se filtra
 por la empresa de la sesión. Una cookie de ACME no puede leer ni escribir datos
-de BETA.
+de EDU.
 
 ### Puesta en marcha
 

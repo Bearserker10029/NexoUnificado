@@ -21,6 +21,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -146,7 +147,7 @@ func customProviderApp(t *testing.T, answer string) (*App, *map[string]any) {
 	config := testConfig(t)
 	writeRegistry(t, config, []map[string]any{
 		{"name": "acme", "display_name": "ACME", "ai_provider": "gemini"},
-		{"name": "beta", "display_name": "Beta", "ai_provider": nil},
+		{"name": "edu", "display_name": "Educación", "ai_provider": nil},
 	})
 	writeTenantConfig(t, config, map[string]any{
 		"acme": map[string]any{
@@ -181,10 +182,10 @@ func TestProviderSelectionAndFallback(t *testing.T) {
 	if provider, err := app.providerFor("", nil, nil); err != nil || provider != nil {
 		t.Fatalf("empresa desconocida = %v, %v", provider, err)
 	}
-	if provider, err := app.providerFor("beta", &Tenant{AIProvider: json.RawMessage("null")}, nil); err != nil || provider != nil {
+	if provider, err := app.providerFor("edu", &Tenant{AIProvider: json.RawMessage("null")}, nil); err != nil || provider != nil {
 		t.Fatalf("empresa deshabilitada = %v, %v", provider, err)
 	}
-	if provider, err := app.providerFor("beta", &Tenant{AIProvider: json.RawMessage(`"invalid"`)}, nil); err != nil || provider != nil {
+	if provider, err := app.providerFor("edu", &Tenant{AIProvider: json.RawMessage(`"invalid"`)}, nil); err != nil || provider != nil {
 		t.Fatalf("proveedor inválido = %v, %v", provider, err)
 	}
 	custom, err := app.providerFor("acme", &Tenant{}, map[string]any{
@@ -345,21 +346,21 @@ func TestDisabledAndCrossTenantRequestsDoNotReachProvider(t *testing.T) {
 	config := testConfig(t)
 	writeRegistry(t, config, []map[string]any{
 		{"name": "acme", "ai_provider": "gemini"},
-		{"name": "beta", "ai_provider": nil},
+		{"name": "edu", "ai_provider": nil},
 	})
 	app := newTestApp(t, config)
-	betaCookie := userCookie(t, app, "beta", false, true)
-	recorder := serve(app, requestWithCookie(http.MethodGet, "/airi/?tenant=beta", nil, betaCookie))
+	eduCookie := userCookie(t, app, "edu", false, true)
+	recorder := serve(app, requestWithCookie(http.MethodGet, "/airi/?tenant=edu", nil, eduCookie))
 	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "deshabilitado") {
-		t.Fatalf("index beta = %d %s", recorder.Code, recorder.Body.String())
+		t.Fatalf("index edu = %d %s", recorder.Code, recorder.Body.String())
 	}
 	body := `{"messages":[{"role":"user","text":"Hola"}]}`
-	recorder = serve(app, jsonRequest(http.MethodPost, "/airi/api/beta/chat", config.NexoURL, body, betaCookie))
+	recorder = serve(app, jsonRequest(http.MethodPost, "/airi/api/edu/chat", config.NexoURL, body, eduCookie))
 	if recorder.Code != http.StatusForbidden {
-		t.Fatalf("chat beta = %d", recorder.Code)
+		t.Fatalf("chat edu = %d", recorder.Code)
 	}
 	acmeCookie := userCookie(t, app, "acme", false, true)
-	recorder = serve(app, jsonRequest(http.MethodPost, "/airi/api/acme/chat", config.NexoURL, body, betaCookie))
+	recorder = serve(app, jsonRequest(http.MethodPost, "/airi/api/acme/chat", config.NexoURL, body, eduCookie))
 	if recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("chat cruzado = %d", recorder.Code)
 	}
@@ -550,11 +551,11 @@ func TestSettingsValidationAndKeyPlaceholder(t *testing.T) {
 	config := testConfig(t)
 	writeRegistry(t, config, []map[string]any{
 		{"name": "acme", "ai_provider": "gemini"},
-		{"name": "beta", "ai_provider": nil},
+		{"name": "edu", "ai_provider": nil},
 	})
 	app := newTestApp(t, config)
 	admin := userCookie(t, app, "acme", true, true)
-	recorder := serve(app, requestWithCookie(http.MethodGet, "/airi/api/beta/settings", nil, admin))
+	recorder := serve(app, requestWithCookie(http.MethodGet, "/airi/api/edu/settings", nil, admin))
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("empresa deshabilitada = %d", recorder.Code)
 	}
@@ -843,5 +844,443 @@ func TestKeywords(t *testing.T) {
 		if stopwords[word] {
 			t.Fatalf("se conservó una palabra vacía: %v", words)
 		}
+	}
+}
+
+func TestCleanFileName(t *testing.T) {
+	good := map[string]string{
+		"":                      "Respuesta del asistente.md",
+		"Resumen":               "Resumen.md",
+		"  Acta de reunión 2  ": "Acta de reunión 2.md",
+		"notas.TXT":             "notas.txt",
+		"plan-semanal_v2.md":    "plan-semanal_v2.md",
+	}
+	for input, want := range good {
+		if got, ok := cleanFileName(input); !ok || got != want {
+			t.Errorf("cleanFileName(%q) = %q, %v; quiero %q", input, got, ok, want)
+		}
+	}
+	for _, input := range []string{"../secreto", "a/b", ".oculto", "x.exe", "a.b.md", "nombre\x00", strings.Repeat("a", 81)} {
+		if got, ok := cleanFileName(input); ok {
+			t.Errorf("cleanFileName(%q) aceptó %q", input, got)
+		}
+	}
+}
+
+func TestSaveSharedWritesAsServiceAccountAndShares(t *testing.T) {
+	var mu sync.Mutex
+	var calls []string
+	existing := map[string]bool{"/remote.php/dav/files/acme.asistente-ia/Asistente%20IA/Resumen.md": true}
+	var shareForm url.Values
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		user, pass, _ := r.BasicAuth()
+		if user != "acme.asistente-ia" || pass != "clave-servicio" {
+			t.Errorf("credenciales inesperadas: %q %q", user, pass)
+		}
+		calls = append(calls, r.Method+" "+r.URL.EscapedPath())
+		switch {
+		case r.Method == "MKCOL":
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		case r.Method == http.MethodPut:
+			if r.Header.Get("If-None-Match") != "*" {
+				t.Error("el PUT debe llevar If-None-Match: * para no pisar archivos")
+			}
+			if existing[r.URL.EscapedPath()] {
+				w.WriteHeader(http.StatusPreconditionFailed)
+				return
+			}
+			raw, _ := io.ReadAll(r.Body)
+			if string(raw) != "contenido" {
+				t.Errorf("cuerpo = %q", raw)
+			}
+			w.WriteHeader(http.StatusCreated)
+		case r.Method == http.MethodPost && r.URL.Path == "/ocs/v2.php/apps/files_sharing/api/v1/shares":
+			_ = r.ParseForm()
+			shareForm = r.PostForm
+			w.WriteHeader(http.StatusOK)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	client := newNextcloud(server.URL, "")
+	client.filesPassword = "clave-servicio"
+	name, err := client.SaveShared(context.Background(), "acme", "acme.ana", "Resumen.md", "contenido")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name != "Resumen (2).md" {
+		t.Fatalf("nombre final = %q; no debe pisar el existente", name)
+	}
+	if shareForm.Get("path") != "/Asistente IA/Resumen (2).md" || shareForm.Get("shareWith") != "acme.ana" ||
+		shareForm.Get("shareType") != "0" || shareForm.Get("permissions") != "3" {
+		t.Fatalf("compartido = %v", shareForm)
+	}
+	sin := newNextcloud(server.URL, "")
+	if _, err := sin.SaveShared(context.Background(), "acme", "acme.ana", "x.md", "y"); err == nil {
+		t.Fatal("sin clave de servicio no debe escribir")
+	}
+}
+
+type recordingWriter struct {
+	tenant, recipient, name, content string
+	calls                            int
+	edits                            []string
+	editErr                          error
+}
+
+func (w *recordingWriter) SaveShared(_ context.Context, tenant, recipient, name, content string) (string, error) {
+	w.calls++
+	w.tenant, w.recipient, w.name, w.content = tenant, recipient, name, content
+	return name, nil
+}
+
+func (w *recordingWriter) EditShared(_ context.Context, tenant, remotePath, find, replace string) error {
+	w.edits = append(w.edits, tenant+"|"+remotePath+"|"+find+"|"+replace)
+	return w.editErr
+}
+
+func TestSaveFileEndpoint(t *testing.T) {
+	app, _ := customProviderApp(t, "Hola desde Nexo.")
+	cookieFor := func(username string) *http.Cookie {
+		return sessionCookie(t, app, &Session{User: &User{
+			Sub: "test-user", Username: username, Issuer: app.issuer("acme"),
+			Expires: time.Now().Add(time.Hour).Unix(), Assistant: true,
+		}})
+	}
+	chatBody := `{"messages":[{"role":"user","text":"Hola"}]}`
+	post := func(cookie *http.Cookie, path, body string) *httptest.ResponseRecorder {
+		return serve(app, jsonRequest(http.MethodPost, "/airi/api/acme/"+path, app.config.NexoURL, body, cookie))
+	}
+	ask := func(cookie *http.Cookie) map[string]string {
+		recorder := post(cookie, "chat", chatBody)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("chat = %d %s", recorder.Code, recorder.Body.String())
+		}
+		var answer map[string]string
+		if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil {
+			t.Fatal(err)
+		}
+		return answer
+	}
+	ana := cookieFor("acme.ana")
+
+	// Sin cuenta de servicio configurada: no se ofrece guardar y el endpoint responde 503.
+	if ask(ana)["can_save"] != "" {
+		t.Fatal("sin cuenta de servicio no debe ofrecerse guardar")
+	}
+	answer := ask(ana)
+	save := func(cookie *http.Cookie, text, name string) *httptest.ResponseRecorder {
+		raw, _ := json.Marshal(map[string]string{"text": text, "ticket": answer["speech_ticket"], "name": name})
+		return post(cookie, "save", string(raw))
+	}
+	if got := save(ana, answer["text"], "Resumen"); got.Code != http.StatusServiceUnavailable {
+		t.Fatalf("sin escritor = %d", got.Code)
+	}
+
+	writer := &recordingWriter{}
+	app.fileWriter = writer
+	if ask(ana)["can_save"] != "1" {
+		t.Fatal("con cuenta de servicio y usuario de la empresa debe ofrecerse guardar")
+	}
+	if ask(cookieFor("otra.ana"))["can_save"] != "" || ask(cookieFor(""))["can_save"] != "" {
+		t.Fatal("no se ofrece guardar a usuarios de otra empresa ni a sesiones sin usuario")
+	}
+	answer = ask(ana)
+
+	if got := save(ana, "Texto inventado por el cliente", "Resumen"); got.Code != http.StatusForbidden || writer.calls != 0 {
+		t.Fatalf("texto que no generó el asistente = %d, llamadas %d", got.Code, writer.calls)
+	}
+	if got := save(cookieFor("otra.ana"), answer["text"], "Resumen"); got.Code != http.StatusForbidden || writer.calls != 0 {
+		t.Fatalf("usuario de otra empresa = %d, llamadas %d", got.Code, writer.calls)
+	}
+	if got := save(cookieFor(""), answer["text"], "Resumen"); got.Code != http.StatusForbidden || writer.calls != 0 {
+		t.Fatalf("sesión sin usuario = %d", got.Code)
+	}
+	if got := save(ana, answer["text"], "../secreto"); got.Code != http.StatusBadRequest || writer.calls != 0 {
+		t.Fatalf("nombre inválido = %d", got.Code)
+	}
+	got := save(ana, answer["text"], "Resumen")
+	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"name":"Resumen.md"`) {
+		t.Fatalf("guardar = %d %s", got.Code, got.Body.String())
+	}
+	if writer.tenant != "acme" || writer.recipient != "acme.ana" || writer.content != "Hola desde Nexo." || writer.calls != 1 {
+		t.Fatalf("escritor = %+v", writer)
+	}
+}
+
+func TestExtractAction(t *testing.T) {
+	text, action := extractAction("Oli, te preparo el resumen. " + actionStart + ` {"accion":"crear","nombre":"Resumen","contenido":"# Hola\nTexto"} ` + actionEnd)
+	if text != "Oli, te preparo el resumen." || action == nil || action.Action != actionCreate ||
+		action.Name != "Resumen.md" || action.Content != "# Hola\nTexto" {
+		t.Fatalf("crear = %q %+v", text, action)
+	}
+	_, action = extractAction(actionStart + `{"accion":"editar","nombre":"Asistente IA/Plan.md","buscar":"viejo","reemplazar":"nuevo"}` + actionEnd)
+	if action == nil || action.Action != actionEdit || action.Name != "Asistente IA/Plan.md" || action.Find != "viejo" {
+		t.Fatalf("editar = %+v", action)
+	}
+	invalid := []string{
+		actionStart + `{"accion":"borrar","nombre":"a.md"}` + actionEnd,
+		actionStart + `{"accion":"crear","nombre":"../a.md","contenido":"x"}` + actionEnd,
+		actionStart + `{"accion":"crear","nombre":"a.md","contenido":"x","extra":1}` + actionEnd,
+		actionStart + `{"accion":"editar","nombre":"a.md","buscar":""}` + actionEnd,
+		actionStart + `{"accion":"editar","nombre":"a/b/c.md","buscar":"x"}` + actionEnd,
+		actionStart + `{"accion":"editar","nombre":"programa.sh","buscar":"x"}` + actionEnd,
+		actionStart + `{"accion":"crear","nombre":"a.md","conte`, // cortado por el límite del modelo
+	}
+	for _, answer := range invalid {
+		text, action := extractAction("Hecho. " + answer)
+		if action != nil || strings.Contains(text, "nexo-archivo") || text != "Hecho." {
+			t.Errorf("%q => %q %+v", answer, text, action)
+		}
+	}
+	if text, action := extractAction("Solo texto."); text != "Solo texto." || action != nil {
+		t.Fatalf("sin bloque = %q %+v", text, action)
+	}
+}
+
+func TestEditSharedReplacesOnceWithIfMatch(t *testing.T) {
+	var mu sync.Mutex
+	content := "Plan\nmeta: viejo\nfin\n"
+	var putBody, ifMatch string
+	changed, locked := false, false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if user, pass, _ := r.BasicAuth(); user != "acme.asistente-ia" || pass != "clave-servicio" {
+			t.Errorf("credenciales %q %q", user, pass)
+		}
+		switch {
+		case r.URL.EscapedPath() == "/remote.php/dav/files/acme.asistente-ia/Plan.md" && r.Method == http.MethodGet:
+			w.Header().Set("ETag", `"v1"`)
+			_, _ = io.WriteString(w, content)
+		case r.URL.EscapedPath() == "/remote.php/dav/files/acme.asistente-ia/Plan.md" && r.Method == http.MethodPut:
+			ifMatch = r.Header.Get("If-Match")
+			raw, _ := io.ReadAll(r.Body)
+			putBody = string(raw)
+			if locked {
+				w.WriteHeader(http.StatusLocked)
+				return
+			}
+			if changed {
+				w.WriteHeader(http.StatusPreconditionFailed)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		case r.URL.EscapedPath() == "/remote.php/dav/files/acme.asistente-ia/Doble.md":
+			_, _ = io.WriteString(w, "a a")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	client := newNextcloud(server.URL, "")
+	client.filesPassword = "clave-servicio"
+	ctx := context.Background()
+	if err := client.EditShared(ctx, "acme", "Plan.md", "viejo", "nuevo"); err != nil {
+		t.Fatal(err)
+	}
+	if putBody != "Plan\nmeta: nuevo\nfin\n" || ifMatch != `"v1"` {
+		t.Fatalf("PUT = %q If-Match %q", putBody, ifMatch)
+	}
+	if err := client.EditShared(ctx, "acme", "Plan.md", "no existe", "x"); !errors.Is(err, errEditNoMatch) {
+		t.Fatalf("sin coincidencia = %v", err)
+	}
+	if err := client.EditShared(ctx, "acme", "Doble.md", "a", "b"); !errors.Is(err, errEditAmbiguous) {
+		t.Fatalf("ambiguo = %v", err)
+	}
+	if err := client.EditShared(ctx, "acme", "Otro.md", "a", "b"); !errors.Is(err, errEditNotFound) {
+		t.Fatalf("sin archivo = %v", err)
+	}
+	changed = true
+	if err := client.EditShared(ctx, "acme", "Plan.md", "viejo", "nuevo"); !errors.Is(err, errEditChanged) {
+		t.Fatalf("cambió = %v", err)
+	}
+	locked = true
+	if err := client.EditShared(ctx, "acme", "Plan.md", "viejo", "nuevo"); !errors.Is(err, errEditLocked) {
+		t.Fatalf("bloqueado = %v", err)
+	}
+}
+
+func TestAnthropicProviderAndActionFlow(t *testing.T) {
+	config := testConfig(t)
+	config.AnthropicKey = "clave-anthropic"
+	config.AnthropicModel = "claude-sonnet-5-5"
+	config.AnthropicVersion = "2026-10-21"
+	writeRegistry(t, config, []map[string]any{{"name": "acme", "ai_provider": "anthropic"}})
+	app := newTestApp(t, config)
+	var captured map[string]any
+	var headers http.Header
+	reply := "Oli, ahí va. " + actionStart + ` {"accion":"crear","nombre":"Acta","contenido":"# Acta\nPunto 1"} ` + actionEnd
+	app.providerClient = &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		if request.URL.String() != anthropicURL {
+			t.Errorf("URL = %s", request.URL)
+		}
+		headers = request.Header.Clone()
+		raw, _ := io.ReadAll(request.Body)
+		_ = json.Unmarshal(raw, &captured)
+		body, _ := json.Marshal(map[string]any{"content": []map[string]string{{"type": "text", "text": reply}}})
+		return jsonResponse(http.StatusOK, string(body)), nil
+	})}
+	writer := &recordingWriter{}
+	app.fileWriter = writer
+	cookie := sessionCookie(t, app, &Session{User: &User{
+		Sub: "u", Username: "acme.ana", Issuer: app.issuer("acme"),
+		Expires: time.Now().Add(time.Hour).Unix(), Assistant: true,
+	}})
+	post := func(path, body string) *httptest.ResponseRecorder {
+		return serve(app, jsonRequest(http.MethodPost, "/airi/api/acme/"+path, app.config.NexoURL, body, cookie))
+	}
+	recorder := post("chat", `{"messages":[{"role":"user","text":"Crea un acta"}]}`)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("chat = %d %s", recorder.Code, recorder.Body.String())
+	}
+	if headers.Get("x-api-key") != "clave-anthropic" || headers.Get("anthropic-version") != "2026-10-21" || captured["model"] != "claude-sonnet-5-5" {
+		t.Fatalf("petición a Anthropic: %v %v", headers, captured)
+	}
+	if system, _ := captured["system"].(string); !strings.Contains(system, actionStart) {
+		t.Fatal("el asistente debe recibir las instrucciones de archivos")
+	}
+	var answer map[string]string
+	if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil {
+		t.Fatal(err)
+	}
+	if answer["text"] != "Oli, ahí va." || answer["action"] == "" || answer["action_ticket"] == "" {
+		t.Fatalf("respuesta = %v", answer)
+	}
+	apply := func(action, ticket string) *httptest.ResponseRecorder {
+		raw, _ := json.Marshal(map[string]string{"action": action, "ticket": ticket})
+		return post("apply", string(raw))
+	}
+	// Una acción alterada o con el ticket del audio no se ejecuta.
+	altered := strings.Replace(answer["action"], "Punto 1", "Punto 2", 1)
+	if got := apply(altered, answer["action_ticket"]); got.Code != http.StatusForbidden || writer.calls != 0 {
+		t.Fatalf("acción alterada = %d", got.Code)
+	}
+	if got := apply(answer["action"], answer["speech_ticket"]); got.Code != http.StatusForbidden || writer.calls != 0 {
+		t.Fatalf("ticket de audio = %d", got.Code)
+	}
+	got := apply(answer["action"], answer["action_ticket"])
+	if got.Code != http.StatusOK || writer.calls != 1 || writer.name != "Acta.md" || writer.recipient != "acme.ana" || writer.content != "# Acta\nPunto 1" {
+		t.Fatalf("aplicar = %d %s %+v", got.Code, got.Body.String(), writer)
+	}
+
+	// Edición: se pasa tal cual a la cuenta de servicio y los errores se traducen.
+	reply = actionStart + `{"accion":"editar","nombre":"Informe.md","buscar":"enero","reemplazar":"febrero"}` + actionEnd
+	recorder = post("chat", `{"messages":[{"role":"user","text":"Cambia enero por febrero en Informe.md"}]}`)
+	if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil {
+		t.Fatal(err)
+	}
+	if answer["action"] == "" || answer["text"] == "" {
+		t.Fatalf("editar = %v", answer)
+	}
+	if got := apply(answer["action"], answer["action_ticket"]); got.Code != http.StatusOK ||
+		len(writer.edits) != 1 || writer.edits[0] != "acme|Informe.md|enero|febrero" {
+		t.Fatalf("editar = %d %v", got.Code, writer.edits)
+	}
+	for err, status := range map[error]int{
+		errEditNotFound: http.StatusNotFound, errEditNoMatch: http.StatusConflict,
+		errEditAmbiguous: http.StatusConflict, errEditChanged: http.StatusConflict, errEditLocked: http.StatusLocked,
+	} {
+		writer.editErr = err
+		if got := apply(answer["action"], answer["action_ticket"]); got.Code != status {
+			t.Errorf("%v => %d, quiero %d", err, got.Code, status)
+		}
+	}
+
+	// Sin cuenta de servicio no se ofrecen acciones aunque el modelo las proponga.
+	app.fileWriter = nil
+	recorder = post("chat", `{"messages":[{"role":"user","text":"Hola"}]}`)
+	var plain map[string]string
+	_ = json.Unmarshal(recorder.Body.Bytes(), &plain)
+	if plain["action"] != "" || plain["can_save"] != "" || strings.Contains(recorder.Body.String(), "nexo-archivo") {
+		t.Fatalf("sin escritor = %v", plain)
+	}
+}
+
+func TestStageActionFlowNeedsApproval(t *testing.T) {
+	app, _ := customProviderApp(t, "")
+	reply := "Pucha, listo. " + actionStart + ` {"accion":"crear","nombre":"Ideas","contenido":"1. Uno\n2. Dos"} ` + actionEnd
+	app.providerClient = &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		body, _ := json.Marshal(map[string]any{"choices": []map[string]any{{"message": map[string]string{"content": reply}}}})
+		return jsonResponse(http.StatusOK, string(body)), nil
+	})}
+	stage := app.config.StageDir
+	if err := os.MkdirAll(stage, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stage, "index.html"), []byte("<head></head>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cookie := sessionCookie(t, app, &Session{User: &User{
+		Sub: "u", Username: "acme.ana", Issuer: app.issuer("acme"),
+		Expires: time.Now().Add(time.Hour).Unix(), Assistant: true,
+	}})
+	get := func(path string) *httptest.ResponseRecorder {
+		return serve(app, requestWithCookie(http.MethodGet, path, nil, cookie))
+	}
+	if body := get("/airi/stage/?tenant=acme").Body.String(); strings.Contains(body, "stage-files.js") {
+		t.Fatal("sin cuenta de servicio no se carga la capa de archivos")
+	}
+	writer := &recordingWriter{}
+	app.fileWriter = writer
+	if body := get("/airi/stage/?tenant=acme").Body.String(); !strings.Contains(body, `/airi/assets/stage-files.js`) {
+		t.Fatalf("falta la capa de archivos en el escenario: %s", body)
+	}
+	if got := get("/airi/assets/stage-files.js"); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), "/apply") {
+		t.Fatalf("capa = %d", got.Code)
+	}
+	if got := get("/airi/api/acme/pending"); got.Code != http.StatusNoContent {
+		t.Fatalf("pendiente inicial = %d", got.Code)
+	}
+
+	chat := `{"stream":true,"messages":[{"role":"user","content":"Crea un archivo con ideas"}]}`
+	recorder := serve(app, jsonRequest(http.MethodPost, "/airi/api/acme/v1/chat/completions", app.config.NexoURL, chat, cookie))
+	if recorder.Code != http.StatusOK || strings.Contains(recorder.Body.String(), "nexo-archivo") ||
+		!strings.Contains(recorder.Body.String(), "Pucha, listo.") || writer.calls != 0 {
+		t.Fatalf("stage = %d %s (llamadas %d)", recorder.Code, recorder.Body.String(), writer.calls)
+	}
+	pending := get("/airi/api/acme/pending")
+	var item map[string]string
+	if err := json.Unmarshal(pending.Body.Bytes(), &item); err != nil || pending.Code != http.StatusOK || item["action"] == "" {
+		t.Fatalf("pendiente = %d %s", pending.Code, pending.Body.String())
+	}
+	raw, _ := json.Marshal(item)
+	applied := serve(app, jsonRequest(http.MethodPost, "/airi/api/acme/apply", app.config.NexoURL,
+		string(raw), cookie))
+	if applied.Code != http.StatusOK || writer.calls != 1 || writer.name != "Ideas.md" || writer.content != "1. Uno\n2. Dos" {
+		t.Fatalf("aplicar = %d %s %+v", applied.Code, applied.Body.String(), writer)
+	}
+	if got := get("/airi/api/acme/pending"); got.Code != http.StatusNoContent {
+		t.Fatalf("después de aplicar = %d", got.Code)
+	}
+
+	// Descartar retira la propuesta sin escribir nada.
+	serve(app, jsonRequest(http.MethodPost, "/airi/api/acme/v1/chat/completions", app.config.NexoURL, chat, cookie))
+	if got := get("/airi/api/acme/pending"); got.Code != http.StatusOK {
+		t.Fatalf("segunda propuesta = %d", got.Code)
+	}
+	if got := serve(app, jsonRequest(http.MethodPost, "/airi/api/acme/dismiss", app.config.NexoURL, `{}`, cookie)); got.Code != http.StatusNoContent {
+		t.Fatalf("descartar = %d", got.Code)
+	}
+	if got := get("/airi/api/acme/pending"); got.Code != http.StatusNoContent || writer.calls != 1 {
+		t.Fatalf("tras descartar = %d, llamadas %d", got.Code, writer.calls)
+	}
+	// Otra persona no ve la propuesta ajena.
+	other := sessionCookie(t, app, &Session{User: &User{
+		Sub: "otra", Username: "acme.luis", Issuer: app.issuer("acme"),
+		Expires: time.Now().Add(time.Hour).Unix(), Assistant: true,
+	}})
+	serve(app, jsonRequest(http.MethodPost, "/airi/api/acme/v1/chat/completions", app.config.NexoURL, chat, cookie))
+	if got := serve(app, requestWithCookie(http.MethodGet, "/airi/api/acme/pending", nil, other)); got.Code != http.StatusNoContent {
+		t.Fatalf("propuesta de otra persona = %d", got.Code)
+	}
+}
+
+func TestMaxBodyCoversLongStageHistory(t *testing.T) {
+	if maxBody < 4*(maxActionContent+maxActionFind) {
+		t.Fatalf("maxBody (%d) no cubre una acción de archivo", maxBody)
 	}
 }

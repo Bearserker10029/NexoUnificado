@@ -50,7 +50,13 @@ existan; no vuelvas a copiar `.env.example` sobre un `.env` ya configurado:
 Para el asistente de IA, el proveedor define en `.env` `GEMINI_API_KEY` y
 `GROQ_API_KEY` (con `GEMINI_MODEL` y `GROQ_MODEL`; el modelo gratuito de Groq por
 defecto es `openai/gpt-oss-20b`). Es el modelo que usan todas las empresas salvo
-que una configure el suyo (ver la sección 7).
+que una configure el suyo (ver la sección 7). También admite `ANTHROPIC_API_KEY` (con
+`ANTHROPIC_MODEL` y `ANTHROPIC_VERSION`) si una empresa usa Claude como proveedor.
+
+Para que el asistente cree y edite archivos, `.env` necesita `AI_FILES_PASSWORD`
+(la genera `new-secrets.ps1`: es la clave de la cuenta de servicio «Asistente IA» de
+cada empresa). La edición en vivo de documentos Word en Collabora se activa con
+`COLLABORA_LIVE=1` y está apagada por defecto.
 
 `.env` no debe compartirse ni subirse a Git. Las contraseñas de los usuarios
 finales tampoco van ahí: sus cuentas se crean posteriormente en Keycloak. Las
@@ -62,7 +68,7 @@ real ni tratarse como cuentas de usuarios finales.
 
 El repositorio incluye `docker-compose.override.yml`. Docker Compose carga este
 archivo automáticamente junto con `docker-compose.yml`, por lo que el despliegue
-tradicional y las empresas ACME/BETA se levantan juntos **sin opciones `-f`
+tradicional y las empresas ACME/EDU se levantan juntos **sin opciones `-f`
 adicionales**. Con Docker Desktop en ejecución:
 
 ```powershell
@@ -226,7 +232,7 @@ cmd.exe /c "docker exec -i -e TENANT=acme -e ADMIN_USER=acme.admin -e ADMIN_EMAI
 
 1. Abre `https://TU_IP:8443/administracion/` e inicia sesión con `KC_ADMIN_USER` y
    `KC_ADMIN_PASSWORD` de `.env`.
-2. En **Manage realms**, selecciona `nexo-acme` (o `nexo-beta`).
+2. En **Manage realms**, selecciona `nexo-acme` (o `nexo-edu`).
 3. En **Users**, pulsa **Add user**, escribe el usuario, nombre y correo, activa
    **Email verified** y crea la cuenta.
 4. En **Credentials**, define una contraseña y deja activada **Temporary**.
@@ -253,7 +259,7 @@ Entrega al administrador su usuario y la clave temporal por un canal seguro.
    usuarios**).
 2. Pulsa **Cuenta nueva** y completa el identificador, el nombre y el correo.
    Escribe un nombre corto como `kent`; el formulario antepone el prefijo de la
-   empresa y guarda `acme.kent` para ACME (o `beta.kent` para BETA). El ID debe
+   empresa y guarda `acme.kent` para ACME (o `edu.kent` para EDU). El ID debe
    quedar en minúsculas y usar solo letras, números, punto, guion o guion bajo.
    La validación del servidor comprueba el prefijo antes de crear la cuenta. El
    nombre mostrado sí puede llevar mayúsculas y espacios (`Quillas ACME`).
@@ -336,7 +342,19 @@ de Recursos Humanos.
 
 Formatos admitidos, reglas y respaldo: [docs/capacitacion.md](docs/capacitacion.md).
 
-### 6.9 Pestañas y pantalla dividida
+### 6.9 Educación (instituciones)
+
+Una institución se declara en `tenants/registry.json` con `org_type: educacion` (y
+`institution_kind: superior` o `colegio`) y el servicio `aula`. Después de
+`python3 scripts/nexo-tenant.py render` y `docker compose up -d --build`, el aula está en
+`https://TU_IP:8443/<institución>/aula/` y en el menú. Los usuarios se crean en Keycloak
+con los grupos `<institución>-docentes` y `<institución>-alumnos` (más `-apoderados` en
+colegios); `scripts/crear-usuarios-edu.sh` los carga desde un CSV. El administrador de
+la institución crea cursos, secciones, tareas y notas. Los colegios (menores de edad)
+exigen cuenta de apoderado, consentimiento y el asistente de IA solo con un proveedor
+que admita menores. Detalle completo: [docs/educacion.md](docs/educacion.md).
+
+### 6.10 Pestañas y pantalla dividida
 
 El espacio de trabajo (`/docs/workspace/`) abre cada aplicación del menú en una
 pestaña. Con dos o más pestañas, **Dividir** muestra dos aplicaciones a la vez:
@@ -355,7 +373,7 @@ Accesos del laboratorio:
 | Empresa | Portal | Element | Jitsi |
 |---|---|---|---|
 | ACME | `https://TU_IP:8443/acme/` | `https://TU_IP:8443/acme/element/` | `https://TU_IP:8443/acme/jitsi/` |
-| BETA | `https://TU_IP:8443/beta/` | `https://TU_IP:8443/beta/element/` | `https://TU_IP:8443/beta/jitsi/` |
+| EDU | `https://TU_IP:8443/edu/` | `https://TU_IP:8443/edu/element/` | `https://TU_IP:8443/edu/jitsi/` |
 | Tradicional | `https://TU_IP:8443/` | `https://TU_IP:8443/element/` | `https://TU_IP:8443/jitsi/` |
 
 En el portal de cada empresa, selecciona su proveedor de identidad cuando
@@ -401,6 +419,17 @@ usan el grupo ordinario `<empresa>-servicio-asistente-ia` de Nextcloud/Keycloak,
   cambiarla, edita ese prompt y reconstruye la imagen del asistente
   (`docker compose up -d --build assistant`).
 - **Historial.** Cada usuario guarda su propio historial de conversación.
+- **Crear y editar archivos.** Si el proveedor configuró `AI_FILES_PASSWORD`, el chat
+  puede guardar una respuesta como archivo y, cuando lo pides, proponer crear un
+  `.md`, `.txt` o `.csv`, o editar uno que compartiste con **Asistente IA**. En el
+  chat y en el escenario de AIRI siempre aparece una vista previa y **nada se escribe
+  hasta que la apruebas**. Lo creado queda en la carpeta **Asistente IA** de la cuenta
+  de servicio y se comparte contigo con permiso de edición.
+- **Aparecer dentro de Collabora (opcional).** Con `COLLABORA_LIVE=1`, el asistente
+  edita un `.docx` compartido con él entrando al documento como «Asistente IA»; hace un
+  reemplazo de texto aprobado y confirma que se guardó. Está probado con servidores
+  simulados; prueba primero con un documento de ensayo. Detalle y límites en
+  [docs/asistente-ia/README.md](docs/asistente-ia/README.md).
 
 ### Llamadas
 
@@ -408,8 +437,8 @@ usan el grupo ordinario `<empresa>-servicio-asistente-ia` de Nextcloud/Keycloak,
   llamada desde ahí. Asterisk bloquea la marcación de extensiones de la misma
   empresa, incluso con el prefijo `9`.
 - **Entre empresas.** Abre **Telefonía** en el menú de Nextcloud y marca `9 + extensión`
-  del destino. Por ejemplo, desde ACME marca `92706` para llamar a beta1 (extensión
-  `2706`) y desde BETA marca `91362` para llamar a acme1 (extensión `1362`), si tu
+  del destino. Por ejemplo, desde ACME marca `92706` para llamar a edu1 (extensión
+  `2706`) y desde EDU marca `91362` para llamar a acme1 (extensión `1362`), si tu
   extensión tiene habilitadas las llamadas entre empresas. Cada usuario ve su
   extensión en el estado «registrado» del softphone (`sip:EXT@empresa.nexo.local`).
 - **Dos softphones en un mismo equipo.** Abre cada cuenta en una ventana InPrivate
@@ -479,7 +508,7 @@ docker compose logs asterisk
   proxy con `docker compose restart proxy` si se recreó un upstream por separado.
 - **400 al abrir administración:** usa `https://` en el puerto `8443`.
 - **No aparecen los grupos de empresa:** comprueba que estás en `nexo-acme` o
-  `nexo-beta`. El realm general `nexo` tiene su propia lista de grupos.
+  `nexo-edu`. El realm general `nexo` tiene su propia lista de grupos.
 - **Keycloak muestra «Invalid username or password»:** comprueba que escribiste el
   ID completo de la cuenta (por ejemplo, `acme.kent`) y su clave temporal asignada
   al crearla, no el correo o la clave del administrador. Si el usuario o la clave

@@ -1,7 +1,7 @@
 {
-  "realm": "nexo-beta",
+  "realm": "nexo-edu",
   "enabled": true,
-  "displayName": "BETA",
+  "displayName": "Educación",
   "ssoSessionIdleTimeout": 28800,
   "ssoSessionMaxLifespan": 86400,
   "sslRequired": "external",
@@ -25,22 +25,25 @@
   ],
   "groups": [
     {
-      "name": "beta-servicio-capacitacion"
+      "name": "edu-servicio-aula"
     },
     {
-      "name": "beta-servicio-chat"
+      "name": "edu-servicio-capacitacion"
     },
     {
-      "name": "beta-servicio-telefonia"
+      "name": "edu-servicio-chat"
     },
     {
-      "name": "beta-servicio-videoconferencia"
+      "name": "edu-servicio-telefonia"
     },
     {
-      "name": "beta-servicio-asistente-ia"
+      "name": "edu-servicio-videoconferencia"
     },
     {
-      "name": "beta-administradores",
+      "name": "edu-servicio-asistente-ia"
+    },
+    {
+      "name": "edu-administradores",
       "clientRoles": {
         "realm-management": [
           "manage-users"
@@ -48,13 +51,19 @@
       }
     },
     {
-      "name": "beta-todos"
+      "name": "edu-docentes"
+    },
+    {
+      "name": "edu-alumnos"
+    },
+    {
+      "name": "edu-todos"
     }
   ],
   "clients": [
     {
       "clientId": "nextcloud",
-      "name": "Nextcloud beta",
+      "name": "Nextcloud edu",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -89,7 +98,7 @@
     },
     {
       "clientId": "nexo-portal",
-      "name": "Servicios Nexo beta",
+      "name": "Servicios Nexo edu",
       "enabled": true,
       "optionalClientScopes": [
         "profile",
@@ -104,14 +113,14 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "redirectUris": [
-        "${NEXO_URL}/voip-sso/beta/callback"
+        "${NEXO_URL}/voip-sso/edu/callback"
       ],
       "webOrigins": [
         "${NEXO_URL}"
       ],
-      "rootUrl": "${NEXO_URL}/beta/",
+      "rootUrl": "${NEXO_URL}/edu/",
       "attributes": {
-        "post.logout.redirect.uris": "${NEXO_URL}/beta/*",
+        "post.logout.redirect.uris": "${NEXO_URL}/edu/*",
         "pkce.code.challenge.method": "S256"
       },
       "protocolMappers": [
@@ -131,7 +140,7 @@
     },
     {
       "clientId": "synapse",
-      "name": "Synapse beta",
+      "name": "Synapse edu",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -139,7 +148,7 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "redirectUris": [
-        "${NEXO_URL}/beta/_synapse/client/oidc/callback"
+        "${NEXO_URL}/edu/_synapse/client/oidc/callback"
       ],
       "webOrigins": [
         "${NEXO_URL}"

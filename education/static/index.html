@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Aula · Nexo</title>
+  <link rel="stylesheet" href="static/app.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">N</span>
+        <div><strong>Aula</strong><small id="institution">Nexo Unificado</small></div>
+      </div>
+      <div class="user" id="user-box" hidden>
+        <span id="user-name"></span>
+        <span class="chip brand" id="role-chip"></span>
+      </div>
+    </header>
+    <main class="stack">
+      <nav class="tabs" id="nav" aria-label="Secciones del aula" hidden></nav>
+      <p id="message" role="status" class="card" hidden></p>
+      <div id="view" class="stack"></div>
+    </main>
+    <footer>Nexo Unificado · Aula</footer>
+  </div>
+  <script src="static/app.js"></script>
+</body>
+</html>

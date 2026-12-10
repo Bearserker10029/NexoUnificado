@@ -28,7 +28,7 @@ var (
 	statePattern      = regexp.MustCompile(`^[A-Za-z0-9_-]{32}$`)
 	usernamePattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 	identifierPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
-	authorizePattern  = regexp.MustCompile(`^/([a-z][a-z0-9-]{1,30})/(jitsi|attendance|training)(?:/|$)`)
+	authorizePattern  = regexp.MustCompile(`^/([a-z][a-z0-9-]{1,30})/(jitsi|attendance|training|aula)(?:/|$)`)
 	localPathPattern  = regexp.MustCompile(`^/([A-Za-z0-9_-][A-Za-z0-9_?&=./%-]*)?$`)
 	tenantNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}$`)
 )
@@ -880,6 +880,9 @@ func syncGroupAllowed(tenantData Tenant, tenant, name string) bool {
 	if tenantData.HasAssistantService() {
 		services[tenant+"-servicio-asistente-ia"] = true
 	}
+	for _, role := range tenantData.EducationRoles() {
+		services[tenant+"-"+role] = true
+	}
 	isArea := strings.HasPrefix(name, tenant+"-area-") && utf8.RuneCountInString(name) <= 100
 	return isArea || services[name] || name == tenant+"-administradores" || name == tenant+"-todos"
 }
@@ -916,6 +919,19 @@ func (a *App) authorize(w http.ResponseWriter, r *http.Request) {
 			!(containsString(identity.Groups, tenant+"-servicio-capacitacion") ||
 				containsString(identity.Groups, tenant+"-todos") ||
 				containsString(identity.Groups, tenant+"-administradores")) {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+	case "aula":
+		// Solo las instituciones educativas tienen aula, y entra quien tenga
+		// un rol académico. El servicio Go vuelve a validar el rol de cada
+		// llamada (docente, alumno o apoderado) y el consentimiento de menores.
+		allowed := containsString(identity.Groups, tenant+"-administradores") ||
+			containsString(identity.Groups, tenant+"-servicio-aula")
+		for _, role := range tenantData.EducationRoles() {
+			allowed = allowed || containsString(identity.Groups, tenant+"-"+role)
+		}
+		if !tenantData.IsEducation() || !containsString(tenantData.Services, "aula") || !allowed {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}

@@ -11,7 +11,7 @@ func testConfig() *Config {
 	return &Config{
 		Port:            "8080",
 		SessionSecret:   "test-session-secret",
-		Tenants:         map[string]bool{"acme": true, "beta": true},
+		Tenants:         map[string]bool{"acme": true, "edu": true},
 		Location:        time.UTC,
 		UpstreamTimeout: time.Second,
 	}
@@ -82,7 +82,7 @@ func TestCanReport(t *testing.T) {
 		{"administrador de empresa", &Identity{Tenant: "acme", Groups: []string{"acme-administradores"}}, true},
 		{"recursos humanos", &Identity{Tenant: "acme", Groups: []string{"acme-area-recursos-humanos"}}, true},
 		{"rrhh corto", &Identity{Tenant: "acme", Groups: []string{"acme-area-rrhh"}}, true},
-		{"otra empresa", &Identity{Tenant: "acme", Groups: []string{"beta-administradores"}}, false},
+		{"otra empresa", &Identity{Tenant: "acme", Groups: []string{"edu-administradores"}}, false},
 		{"empleado", &Identity{Tenant: "acme", Groups: []string{"acme-area-ventas"}}, false},
 	}
 	for _, item := range cases {
@@ -98,7 +98,7 @@ func TestTenantForUID(t *testing.T) {
 	app := testApp(&fakeStore{})
 	for uid, want := range map[string]string{
 		"acme.ana":  "acme",
-		"beta_ana":  "beta",
+		"edu_ana":  "edu",
 		"acme-ana":  "acme",
 		"acmecorp":  "",
 		"otro.user": "",
@@ -113,9 +113,9 @@ func TestAuthenticatedTenantMismatch(t *testing.T) {
 	app := testApp(&fakeStore{})
 	request := httptest.NewRequest("GET", "http://nexo.local/acme/attendance/api/me", nil)
 	request.AddCookie(sessionCookie(t, "acme", "acme.ana", []string{"acme-area-ventas"}))
-	request.Header.Set("X-Nexo-Tenant", "beta")
+	request.Header.Set("X-Nexo-Tenant", "edu")
 	if _, err := app.authenticated(request); err == nil {
-		t.Fatal("se aceptó una sesión de acme en la ruta de beta")
+		t.Fatal("se aceptó una sesión de acme en la ruta de edu")
 	}
 }
 

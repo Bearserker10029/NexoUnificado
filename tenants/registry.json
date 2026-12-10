@@ -30,18 +30,21 @@
       ]
     },
     {
-      "name": "beta",
-      "display_name": "BETA",
+      "name": "edu",
+      "display_name": "Educación",
+      "org_type": "educacion",
+      "institution_kind": "superior",
       "ai_provider": [
         "groq",
         "gemini"
       ],
       "range_prefix": 2,
       "services": [
+        "aula",
+        "capacitacion",
         "chat",
         "telefonia",
-        "videoconferencia",
-        "capacitacion"
+        "videoconferencia"
       ]
     }
   ]

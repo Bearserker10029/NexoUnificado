@@ -1,10 +1,10 @@
-# Generado: homeserver exclusivo de beta.
-server_name: "beta.nexo.local"
-public_baseurl: "${NEXO_URL}/beta/"
+# Generado: homeserver exclusivo de edu.
+server_name: "edu.nexo.local"
+public_baseurl: "${NEXO_URL}/edu/"
 report_stats: false
 pid_file: /data/homeserver.pid
 media_store_path: /data/media_store
-signing_key_path: /data/beta.signing.key
+signing_key_path: /data/edu.signing.key
 database:
   name: sqlite3
   args:
@@ -24,13 +24,13 @@ user_directory:
   search_all_users: false
 oidc_providers:
   - idp_id: keycloak
-    idp_name: "BETA"
-    issuer: "${NEXO_URL}/keycloak/realms/nexo-beta"
+    idp_name: "Educación"
+    issuer: "${NEXO_URL}/keycloak/realms/nexo-edu"
     discover: false
-    authorization_endpoint: "${NEXO_URL}/keycloak/realms/nexo-beta/protocol/openid-connect/auth"
-    token_endpoint: "${NEXO_URL}/keycloak/realms/nexo-beta/protocol/openid-connect/token"
-    userinfo_endpoint: "${NEXO_URL}/keycloak/realms/nexo-beta/protocol/openid-connect/userinfo"
-    jwks_uri: "${NEXO_URL}/keycloak/realms/nexo-beta/protocol/openid-connect/certs"
+    authorization_endpoint: "${NEXO_URL}/keycloak/realms/nexo-edu/protocol/openid-connect/auth"
+    token_endpoint: "${NEXO_URL}/keycloak/realms/nexo-edu/protocol/openid-connect/token"
+    userinfo_endpoint: "${NEXO_URL}/keycloak/realms/nexo-edu/protocol/openid-connect/userinfo"
+    jwks_uri: "${NEXO_URL}/keycloak/realms/nexo-edu/protocol/openid-connect/certs"
     client_id: "synapse"
     client_secret: "${KC_SYNAPSE_CLIENT_SECRET}"
     scopes: ["openid", "profile", "email"]
@@ -40,4 +40,4 @@ oidc_providers:
         display_name_template: "{{ user.name if user.name else user.preferred_username }}"
 sso:
   client_whitelist:
-    - "${NEXO_URL}/beta/element/"
+    - "${NEXO_URL}/edu/element/"

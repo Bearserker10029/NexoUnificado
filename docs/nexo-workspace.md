@@ -116,7 +116,7 @@ escribir en ese appdata es `\OCP\Files\AppData\IAppDataFactory` (la interfaz
 nada).
 
 En multiempresa, `nextcloud/tenants-oidc-setup.sh` añade una entrada por
-servicio y empresa (`Telefonía · ACME`, `Chat · BETA`, …) con `redirect: true`,
+servicio y empresa (`Telefonía · ACME`, `Chat · EDU`, …) con `redirect: true`,
 de modo que el `href` del menú es la URL real de la app de la empresa
 (`/{empresa}/voip/embed.html`, `/{empresa}/jitsi/`, `/{empresa}/element/`,
 `/airi/?tenant={empresa}`) y el shell la reconoce por su ruta. El `id` 6 de

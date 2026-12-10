@@ -15,7 +15,7 @@ import (
 func testApp(t *testing.T) *App {
 	t.Helper()
 	app, err := newApp(&Config{DataDir: t.TempDir(), MaxUploadBytes: 1 << 20, SessionSecret: "secreto",
-		Tenants: map[string]bool{"acme": true, "beta": true}, UpstreamTimeout: time.Second})
+		Tenants: map[string]bool{"acme": true, "edu": true}, UpstreamTimeout: time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestFlujoCompleto(t *testing.T) {
 	}{
 		"asignada":     {"acme.eva", "acme", ventas, 200},
 		"otra área":    {"acme.luis", "acme", otro, 404},
-		"otra empresa": {"beta.admin", "beta", []string{"beta-administradores"}, 404},
+		"otra empresa": {"edu.admin", "edu", []string{"edu-administradores"}, 404},
 	} {
 		if got := call(t, app, "GET", material, test.user, test.tenant, test.groups, nil, ""); got.Code != test.want {
 			t.Errorf("%s: %d, se esperaba %d", name, got.Code, test.want)
@@ -111,7 +111,7 @@ func TestFlujoCompleto(t *testing.T) {
 	if err != nil || len(reloaded.Courses("acme")) != 1 || reloaded.Progress(result.ID)["acme.eva"].CompletedAt == nil {
 		t.Fatalf("no se conservaron los datos: %v", err)
 	}
-	if got := call(t, app, "DELETE", course, "beta.admin", "beta", []string{"beta-administradores"}, nil, ""); got.Code != 404 {
+	if got := call(t, app, "DELETE", course, "edu.admin", "edu", []string{"edu-administradores"}, nil, ""); got.Code != 404 {
 		t.Errorf("otra empresa no elimina: %d", got.Code)
 	}
 	if got := call(t, app, "DELETE", course, "acme.admin", "acme", admin, nil, ""); got.Code != 200 {
@@ -262,7 +262,7 @@ func TestLeccionesTemporizadorYReporte(t *testing.T) {
 	if !bytes.Contains([]byte(report), []byte("'=Inducción,,acme.eva,acme.eva,completada,3 de 3,100,2,2026-12-05 12:03")) {
 		t.Fatal(report)
 	}
-	other := call(t, app, "GET", "/api/report.csv?course="+created.ID, "beta.admin", "beta", []string{"beta-administradores"}, nil, "")
+	other := call(t, app, "GET", "/api/report.csv?course="+created.ID, "edu.admin", "edu", []string{"edu-administradores"}, nil, "")
 	if other.Code != 404 {
 		t.Fatal("otra empresa no descarga")
 	}

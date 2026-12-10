@@ -74,6 +74,28 @@ php -r '
     }
 ' | while IFS= read -r group; do occ group:add "$group" >/dev/null 2>&1 || true; done
 
+# Cuenta de servicio "Asistente IA" de cada empresa con el asistente habilitado
+# (<empresa>.asistente-ia). El asistente escribe con ella los archivos que se le
+# piden y los comparte con quien los pidió. No pertenece a ningún grupo de la
+# empresa (no se replica a Keycloak ni ve datos de nadie) y solo se crea si el
+# operador define AI_FILES_PASSWORD; la clave nunca se imprime.
+if [ -n "${AI_FILES_PASSWORD:-}" ]; then
+  php -r '
+      foreach (json_decode(file_get_contents("/tenants/registry.json"), true)["tenants"] as $t) {
+          if (!array_key_exists("ai_provider", $t) || $t["ai_provider"] !== null) { echo $t["name"], PHP_EOL; }
+      }
+  ' | while IFS= read -r tenant; do
+    account="${tenant}.asistente-ia"
+    if occ user:info "$account" >/dev/null 2>&1; then
+      OC_PASS="$AI_FILES_PASSWORD" occ user:resetpassword --password-from-env "$account" >/dev/null 2>&1 \
+        || echo "AVISO: no se pudo actualizar la clave de $account" >&2
+    else
+      OC_PASS="$AI_FILES_PASSWORD" occ user:add --password-from-env --display-name="Asistente IA" "$account" >/dev/null 2>&1 \
+        || echo "AVISO: no se pudo crear $account" >&2
+    fi
+  done
+fi
+
 # Cada empresa recibe entradas propias, visibles solo para sus grupos sincronizados.
 php <<'PHP' > /tmp/nexo-tenant-sites.json
 <?php
@@ -120,6 +142,16 @@ foreach ($tenants as $tenant) {
     if (in_array('capacitacion', $tenant['services'] ?? [], true)) {
         $addSite('Capacitación · ' . strtoupper($name), "/$name/training/",
             ["$name-servicio-capacitacion", "$name-todos", "$name-administradores"], true, 'nexo-capacitacion-v2.svg');
+    }
+    // Aula de las instituciones educativas: entran los roles académicos
+    // (apoderados solo en colegios). El servicio valida el rol en cada llamada.
+    if (in_array('aula', $tenant['services'] ?? [], true)) {
+        $roles = ['administradores', 'docentes', 'alumnos'];
+        if (($tenant['institution_kind'] ?? '') === 'colegio') {
+            $roles[] = 'apoderados';
+        }
+        $addSite('Aula · ' . $tenant['display_name'], "/$name/aula/",
+            array_map(fn($role) => "$name-$role", $roles), true, 'nexo-capacitacion-v2.svg');
     }
 }
 $sites[6] = [

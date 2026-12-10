@@ -7,13 +7,13 @@ import (
 )
 
 func TestTenantUsernameAndProviderAccess(t *testing.T) {
-	known := map[string]Tenant{"acme": {Name: "acme"}, "beta": {Name: "beta"}}
+	known := map[string]Tenant{"acme": {Name: "acme"}, "edu": {Name: "edu"}}
 	for input, want := range map[string]string{"kent": "acme.kent", "ACME.Kent": "acme.kent", "kent-admin": "acme.kent-admin", "acme-kent": "acme.kent"} {
 		if got, err := tenantUsername("acme", input, known); err != nil || got != want {
 			t.Fatalf("%q = %q %v", input, got, err)
 		}
 	}
-	for _, input := range []string{"beta.kent", "", "a b", "acme."} {
+	for _, input := range []string{"edu.kent", "", "a b", "acme."} {
 		if got, err := tenantUsername("acme", input, known); err == nil {
 			t.Fatalf("%q aceptado como %q", input, got)
 		}

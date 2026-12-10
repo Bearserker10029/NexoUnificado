@@ -25,18 +25,18 @@ class MultiempresaEstatico(unittest.TestCase):
             automatic_data = yaml.safe_load(automatic)
         if automatic_data != overlay_data:
             raise AssertionError("El override automatico debe coincidir con la capa multiempresa")
-        for service in ("synapse-acme", "synapse-beta", "element-acme", "element-beta"):
+        for service in ("synapse-acme", "synapse-edu", "element-acme", "element-edu"):
             if service not in automatic_data["services"]:
                 raise AssertionError(f"Falta {service} en el override automatico")
         cls.compose = {**base_data, "services": {**base_data["services"], **overlay_data["services"]}}
 
     def test_empresas_y_rangos(self):
         self.assertEqual(self.tenants["acme"]["range_prefix"], 1)
-        self.assertEqual(self.tenants["beta"]["range_prefix"], 2)
+        self.assertEqual(self.tenants["edu"]["range_prefix"], 2)
         self.assertEqual(len({t["range_prefix"] for t in self.tenants.values()}), len(self.tenants))
 
     def test_dialplan_interempresas_y_cdr(self):
-        for name, prefix in (("acme", 1), ("beta", 2)):
+        for name, prefix in (("acme", 1), ("edu", 2)):
             text = (ROOT / f"tenants/{name}/asterisk/extensions.conf").read_text(encoding="utf-8")
             self.assertIn(f"[tenant-{name}]", text)
             self.assertIn(f"exten => _{prefix}XXX", text)
@@ -63,7 +63,7 @@ class MultiempresaEstatico(unittest.TestCase):
         self.assertIn("protocol=tls", pjsip)
         self.assertIn("bind=0.0.0.0:5061", pjsip)
         self.assertIn("protocol=ws", pjsip)
-        for name, extension in (("acme", 1001), ("beta", 2001)):
+        for name, extension in (("acme", 1001), ("edu", 2001)):
             text = (ROOT / f"tenants/{name}/asterisk/pjsip.conf.template").read_text(encoding="utf-8")
             self.assertIn(f"[tenant-{name}-endpoint](!)", text)
             self.assertIn(f"[{extension}](tenant-{name}-endpoint)", text)
@@ -79,7 +79,7 @@ class MultiempresaEstatico(unittest.TestCase):
 
     def test_homeservers_sin_federacion(self):
         servers = []
-        for name in ("acme", "beta"):
+        for name in ("acme", "edu"):
             text = (ROOT / f"tenants/{name}/matrix/homeserver.yaml.template").read_text(encoding="utf-8")
             config = yaml.safe_load(text)
             servers.append(config["server_name"])
@@ -91,13 +91,13 @@ class MultiempresaEstatico(unittest.TestCase):
         self.assertEqual(len(set(servers)), 2)
 
     def test_homeservers_esperan_el_certificado_publico(self):
-        for name in ("synapse", "synapse-acme", "synapse-beta"):
+        for name in ("synapse", "synapse-acme", "synapse-edu"):
             service = self.compose["services"][name]
             self.assertIn("./certs/public:/certs:ro", service["volumes"])
             self.assertEqual(service["depends_on"]["certs"]["condition"], "service_completed_successfully")
 
     def test_realms_y_grupos_contratados(self):
-        for name in ("acme", "beta"):
+        for name in ("acme", "edu"):
             realm = json.loads((ROOT / f"tenants/{name}/keycloak/realm.json.template").read_text(encoding="utf-8"))
             self.assertEqual(realm["realm"], f"nexo-{name}")
             groups = {group["name"] for group in realm["groups"]}
@@ -106,11 +106,14 @@ class MultiempresaEstatico(unittest.TestCase):
                 services.add(f"{name}-servicio-asistente-ia")
             admin = next(group for group in realm["groups"] if group["name"] == f"{name}-administradores")
             self.assertEqual(admin["clientRoles"], {"realm-management": ["manage-users"]})
-            self.assertEqual(groups, services | {admin["name"], f"{name}-todos"})
+            roles = {f"{name}-docentes", f"{name}-alumnos"} if self.tenants[name].get("org_type") == "educacion" else set()
+            if self.tenants[name].get("institution_kind") == "colegio":
+                roles.add(f"{name}-apoderados")
+            self.assertEqual(groups, services | roles | {admin["name"], f"{name}-todos"})
             self.assertIn("nextcloud", {client["clientId"] for client in realm["clients"]})
 
     def test_element_1a1_y_jitsi_aislados(self):
-        for name in ("acme", "beta"):
+        for name in ("acme", "edu"):
             element = json.loads((ROOT / f"tenants/{name}/matrix/element-config.json.template").read_text(encoding="utf-8"))
             self.assertEqual(element["default_server_config"]["m.homeserver"]["server_name"], f"{name}.nexo.local")
             nginx = (ROOT / f"tenants/nginx/tenant-{name}.conf").read_text(encoding="utf-8")
@@ -121,7 +124,7 @@ class MultiempresaEstatico(unittest.TestCase):
                 self.assertIn(f"{component}-{name}", self.compose["services"])
 
     def test_asistencia_y_capacitacion_por_empresa(self):
-        for name in ("acme", "beta"):
+        for name in ("acme", "edu"):
             nginx = (ROOT / f"tenants/nginx/tenant-{name}.conf").read_text(encoding="utf-8")
             self.assertIn(f"location /{name}/attendance/", nginx)
             self.assertIn("proxy_pass http://nexo-attendance:8080/;", nginx)

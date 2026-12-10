@@ -16,8 +16,67 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TENANTS = ROOT / "tenants"
 REGISTRY = TENANTS / "registry.json"
-SERVICES = {"chat", "telefonia", "videoconferencia", "capacitacion"}
-AI_PROVIDERS = ("gemini", "groq")
+SERVICES = {"chat", "telefonia", "videoconferencia", "capacitacion", "aula"}
+AI_PROVIDERS = ("gemini", "groq", "anthropic")
+# Tipo de organizacion: "empresa" (por defecto, MYPE) o "educacion". Cambia los
+# textos, los grupos de Keycloak y los modulos disponibles.
+ORG_TYPES = ("empresa", "educacion")
+# Tipo de institucion educativa: "colegio" atiende menores de edad y activa
+# consentimiento del apoderado, contactos restringidos y sin IA salvo que el
+# proveedor lo admita (ai_minors_ok).
+INSTITUTION_KINDS = ("superior", "colegio")
+EDUCATION_ROLES = ("docentes", "alumnos")
+DEFAULT_EDUCATION_SERVICES = ["aula", "capacitacion", "chat", "telefonia", "videoconferencia"]
+
+
+def org_type(tenant: dict) -> str:
+    return tenant.get("org_type", "empresa")
+
+
+def is_education(tenant: dict) -> bool:
+    return org_type(tenant) == "educacion"
+
+
+def is_school(tenant: dict) -> bool:
+    """Colegio: hay menores de edad a cargo de la institucion."""
+    return is_education(tenant) and tenant.get("institution_kind", "superior") == "colegio"
+
+
+def education_roles(tenant: dict) -> list[str]:
+    roles = list(EDUCATION_ROLES)
+    if is_school(tenant):
+        roles.append("apoderados")
+    return roles
+
+
+def validate_organization(tenant: dict) -> None:
+    """Reglas de coherencia entre tipo de organizacion, modulos e IA."""
+    name = tenant["name"]
+    kind = org_type(tenant)
+    if kind not in ORG_TYPES:
+        raise ValueError(f"org_type desconocido en {name}: {kind!r}")
+    services = tenant_services(tenant)
+    if not is_education(tenant):
+        if "aula" in services:
+            raise ValueError(f"El modulo aula solo existe en organizaciones de educacion ({name})")
+        if "institution_kind" in tenant or "minors" in tenant:
+            raise ValueError(f"institution_kind y minors solo aplican a educacion ({name})")
+        return
+    institution = tenant.get("institution_kind", "superior")
+    if institution not in INSTITUTION_KINDS:
+        raise ValueError(f"institution_kind desconocido en {name}: {institution!r}")
+    if "aula" not in services:
+        raise ValueError(f"Una organizacion de educacion necesita el modulo aula ({name})")
+    minors = tenant.get("minors", {})
+    if minors and (not isinstance(minors, dict) or set(minors) - {"peer_chat"}
+                   or not isinstance(minors.get("peer_chat", False), bool)):
+        raise ValueError(f"minors solo admite peer_chat (booleano) en {name}")
+    if is_school(tenant) and tenant.get("ai_provider", "gemini") is not None and not tenant.get("ai_minors_ok", False):
+        raise ValueError(
+            f"{name} es un colegio (menores): el Asistente IA debe estar desactivado (ai_provider: null) o el "
+            "operador debe declarar con ai_minors_ok: true que el proveedor admite menores")
+    if not is_school(tenant) and tenant.get("ai_minors_ok"):
+        raise ValueError(f"ai_minors_ok solo aplica a colegios ({name})")
 
 
 def load_registry() -> dict:
@@ -39,14 +98,22 @@ def validate_name(value: str) -> str:
 
 
 def tenant_services(tenant: dict) -> set[str]:
-    return set(tenant.get("services", sorted(SERVICES)))
+    """Servicios habilitados por el proveedor. Sin lista explicita, una empresa
+    recibe todos los servicios salvo el aula, que es exclusiva de educacion."""
+    if "services" in tenant:
+        return set(tenant["services"])
+    if is_education(tenant):
+        return set(DEFAULT_EDUCATION_SERVICES)
+    return SERVICES - {"aula"}
 
 
 def add_tenant(args: argparse.Namespace) -> None:
     name = validate_name(args.name)
     if not 1 <= args.range_prefix <= 9:
         raise ValueError("range-prefix debe estar entre 1 y 9")
-    services = sorted(set(args.services.split(",")))
+    education = args.org_type == "educacion"
+    services = sorted(set((",".join(DEFAULT_EDUCATION_SERVICES) if education and args.services is None
+                           else args.services or "chat,telefonia,videoconferencia").split(",")))
     unknown = set(services) - SERVICES
     if unknown:
         raise ValueError(f"Servicios desconocidos: {', '.join(sorted(unknown))}")
@@ -58,8 +125,15 @@ def add_tenant(args: argparse.Namespace) -> None:
         raise ValueError(f"El prefijo {args.range_prefix} ya esta asignado")
     tenants.append({"name": name, "display_name": args.display_name or args.name.upper(),
                     "range_prefix": args.range_prefix, "services": services})
+    if education:
+        tenants[-1]["org_type"] = "educacion"
+        tenants[-1]["institution_kind"] = args.institution_kind
     if args.ai_provider:
         tenants[-1]["ai_provider"] = args.ai_provider
+    elif education and args.institution_kind == "colegio":
+        # Menores: sin Asistente IA hasta que el operador declare un proveedor apto.
+        tenants[-1]["ai_provider"] = None
+    validate_organization(tenants[-1])
     tenants.sort(key=lambda t: t["name"])
     save_registry(registry)
     render(registry)
@@ -126,12 +200,17 @@ def render_asterisk(tenant: dict) -> None:
     sectors = tenant_sectors(tenant)
     cos = intercompany_class_of_service(sectors)
     cos_denied = sector_denied_block(sectors)
-    (target / "extensions.conf").write_text(f"""; Generado por scripts/nexo-tenant.py. No editar a mano.
-[tenant-{name}]
-exten => _{prefix}XXX,1,Log(NOTICE,Llamada interna de {name} reservada a Element: ${{EXTEN}})
+    if is_school(tenant):
+        # Un colegio no marca a otras instituciones: los menores solo hablan
+        # dentro de la plataforma, con los contactos que autoriza el aula.
+        intercompany = f"""; Colegio (menores): sin llamadas a otras instituciones.
+exten => _9ZXXX,1,Log(WARNING,Llamada entre instituciones denegada en colegio {name}: ${{CALLERID(num)}} -> ${{EXTEN}})
+ same => n,Playback(invalid)
  same => n,Hangup(21)
-
-; 9 + extension destino. La validacion impide usar esta ruta dentro de la misma empresa.
+"""
+        cos_denied = ""
+    else:
+        intercompany = f"""; 9 + extension destino. La validacion impide usar esta ruta dentro de la misma empresa.
 exten => _9ZXXX,1,Set(TENANT_ORIGEN={name})
  same => n,Set(TENANT_PREFIJO={prefix})
  same => n,GotoIf($[\"${{EXTEN:1:1}}\" = \"${{TENANT_PREFIJO}}\"]?misma-empresa)
@@ -149,7 +228,13 @@ exten => _9ZXXX,1,Set(TENANT_ORIGEN={name})
  same => n,Playback(invalid)
  same => n,Hangup(21)
  same => n(destino-denegado),Hangup(21)
-{cos_denied}
+"""
+    (target / "extensions.conf").write_text(f"""; Generado por scripts/nexo-tenant.py. No editar a mano.
+[tenant-{name}]
+exten => _{prefix}XXX,1,Log(NOTICE,Llamada interna de {name} reservada a Element: ${{EXTEN}})
+ same => n,Hangup(21)
+
+{intercompany}{cos_denied}
 ; Denegar por defecto: PSTN y otros rangos no son alcanzables sin el prefijo 9.
 exten => _X.,1,Log(WARNING,Destino no autorizado en {name} desde ${{CALLERID(num)}}: ${{EXTEN}})
  same => n,Playback(invalid)
@@ -201,6 +286,9 @@ def render_keycloak(tenant: dict) -> None:
         groups.append({"name": f"{name}-servicio-asistente-ia"})
     groups.append({"name": f"{name}-administradores",
                    "clientRoles": {"realm-management": ["manage-users"]}})
+    if is_education(tenant):
+        # Roles del aula: docentes y alumnos (y apoderados solo en colegios).
+        groups.extend({"name": f"{name}-{role}"} for role in education_roles(tenant))
     # Grupo automatico con todos los usuarios de la empresa: sirve para
     # compartir formularios, tableros, calendarios y pizarras sin depender de
     # que exista un sector.
@@ -255,6 +343,14 @@ def render_matrix(tenant: dict) -> None:
     name = tenant["name"]
     target = TENANTS / name / "matrix"
     target.mkdir(parents=True, exist_ok=True)
+    school_rules = ""
+    if is_school(tenant):
+        # Colegio: sin directorio publico de salas; los menores solo ven lo que
+        # les comparten sus docentes.
+        school_rules = """enable_room_list_search: false
+allow_public_rooms_without_auth: false
+allow_public_rooms_over_federation: false
+"""
     (target / "homeserver.yaml.template").write_text(f"""# Generado: homeserver exclusivo de {name}.
 server_name: \"{name}.nexo.local\"
 public_baseurl: \"${{NEXO_URL}}/{name}/\"
@@ -279,7 +375,7 @@ enable_registration: false
 enable_registration_without_verification: false
 user_directory:
   search_all_users: false
-oidc_providers:
+{school_rules}oidc_providers:
   - idp_id: keycloak
     idp_name: \"{tenant['display_name']}\"
     issuer: \"${{NEXO_URL}}/keycloak/realms/nexo-{name}\"
@@ -375,6 +471,25 @@ def render_nginx(tenant: dict, provider_id: int) -> None:
         proxy_read_timeout 3600s;
         proxy_send_timeout 3600s;
         proxy_pass http://nexo-training:8080/;
+    }}
+""")
+    if "aula" in services:
+        parts.append(f"""    # Aula de la institucion: el servicio Go decide quien es docente, alumno o
+    # apoderado y que ve cada uno.
+    location = /{name}/aula {{
+        return 308 https://$http_host/{name}/aula/;
+    }}
+    location /{name}/aula/ {{
+        auth_request /_nexo_tenant_auth_{name};
+        error_page 401 = @nexo_tenant_login_{name};
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Nexo-Tenant {name};
+        client_max_body_size 3m;
+        proxy_read_timeout 60s;
+        proxy_pass http://nexo-education:8080/;
     }}
 """)
     if "chat" in services:
@@ -545,6 +660,8 @@ services:
     environment:
       NEXO_URL: https://${NEXO_HOST:-localhost}:8443
       KC_NEXTCLOUD_CLIENT_SECRET: ${KC_NEXTCLOUD_CLIENT_SECRET:?}
+      # Clave de las cuentas de servicio "Asistente IA" (<empresa>.asistente-ia); vacia = no se crean.
+      AI_FILES_PASSWORD: ${AI_FILES_PASSWORD:-}
     volumes:
       - nextcloud_data:/var/www/html
       - ./nextcloud/apps/nexo_sync:/var/www/html/custom_apps/nexo_sync:ro
@@ -618,6 +735,7 @@ def render(registry: dict) -> None:
         unknown = tenant_services(tenant) - SERVICES
         if unknown:
             raise ValueError(f"Servicios desconocidos en {tenant['name']}: {unknown}")
+        validate_organization(tenant)
         provider = tenant.get("ai_provider")
         # Una cadena o una lista en orden de preferencia (respaldo si el primero falla).
         listed = provider if isinstance(provider, list) else [provider]
@@ -645,7 +763,12 @@ def main() -> None:
     add.add_argument("name")
     add.add_argument("--range-prefix", type=int, required=True, help="1 para 1xxx, 2 para 2xxx")
     add.add_argument("--display-name")
-    add.add_argument("--services", default="chat,telefonia,videoconferencia")
+    add.add_argument("--org-type", choices=ORG_TYPES, default="empresa",
+                     help="empresa (por defecto) o educacion: cambia textos, roles y modulos")
+    add.add_argument("--institution-kind", choices=INSTITUTION_KINDS, default="superior",
+                     help="solo educacion: colegio activa las reglas para menores")
+    add.add_argument("--services", default=None,
+                     help="lista separada por comas; por defecto depende del tipo de organizacion")
     add.add_argument("--ai-provider", choices=AI_PROVIDERS)
     sub.add_parser("render", help="Regenerar archivos desde registry.json")
     args = parser.parse_args()

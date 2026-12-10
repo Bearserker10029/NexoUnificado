@@ -200,6 +200,81 @@ func (o *OpenAICompatible) Reply(ctx context.Context, messages []Message, contex
 	return truncateRunes(answer, 3000), nil
 }
 
+// Anthropic usa la API de mensajes de Claude. Admite respuestas largas porque
+// el asistente puede incluir el contenido de un archivo en su bloque de acción.
+type Anthropic struct {
+	key     string
+	model   string
+	version string
+	client  *http.Client
+}
+
+const anthropicURL = "https://api.anthropic.com/v1/messages"
+
+func newAnthropic(config *Config, client *http.Client) (*Anthropic, error) {
+	if !regexp.MustCompile(`^[A-Za-z0-9._-]+$`).MatchString(config.AnthropicModel) ||
+		!regexp.MustCompile(`^[0-9A-Za-z.-]+$`).MatchString(config.AnthropicVersion) {
+		return nil, errors.New("ANTHROPIC_MODEL o ANTHROPIC_VERSION inválido")
+	}
+	return &Anthropic{key: config.AnthropicKey, model: config.AnthropicModel, version: config.AnthropicVersion, client: client}, nil
+}
+
+func (p *Anthropic) Ready() bool { return p.key != "" }
+
+func (p *Anthropic) Reply(ctx context.Context, messages []Message, contextText string) (string, error) {
+	failure := &ProviderError{Message: "Claude no pudo generar una respuesta."}
+	conversation := make([]map[string]string, 0, len(messages))
+	for _, message := range messages {
+		conversation = append(conversation, map[string]string{"role": message.Role, "content": message.Text})
+	}
+	body, err := json.Marshal(map[string]any{
+		"model":       p.model,
+		"max_tokens":  4096,
+		"temperature": 0.2,
+		"system":      systemPrompt(contextText),
+		"messages":    conversation,
+	})
+	if err != nil {
+		return "", failure
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, anthropicURL, bytes.NewReader(body))
+	if err != nil {
+		return "", failure
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("x-api-key", p.key)
+	request.Header.Set("anthropic-version", p.version)
+	response, err := p.client.Do(request)
+	if err != nil {
+		return "", failure
+	}
+	defer response.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(response.Body, 4<<20))
+	if err != nil || response.StatusCode < 200 || response.StatusCode >= 300 {
+		return "", failure
+	}
+	var parsed struct {
+		Content []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"content"`
+	}
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		return "", failure
+	}
+	var text strings.Builder
+	for _, block := range parsed.Content {
+		if block.Type == "text" {
+			text.WriteString(block.Text)
+		}
+	}
+	answer := strings.TrimSpace(text.String())
+	if answer == "" {
+		return "", &ProviderError{Message: "Claude no devolvió texto."}
+	}
+	return truncateRunes(answer, maxActionContent+maxActionFind), nil
+}
+
 type Groq struct {
 	*OpenAICompatible
 }
@@ -291,6 +366,12 @@ func (a *App) providerFor(tenant string, company *Tenant, config map[string]any)
 				}
 			}
 			provider, err := newGemini(key, "", a.config.GeminiModel, a.providerClient)
+			if err != nil {
+				return nil, err
+			}
+			providers = append(providers, provider)
+		case "anthropic":
+			provider, err := newAnthropic(a.config, a.providerClient)
 			if err != nil {
 				return nil, err
 			}

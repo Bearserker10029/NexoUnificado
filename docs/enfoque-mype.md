@@ -14,6 +14,7 @@ plataforma de comunicación y colaboración para micro y pequeñas empresas.
 | Archivos, tableros, pizarra, formularios, calendario | Nextcloud | Colaboración probada en tableros; pizarra probada a nivel de servidor |
 | Asistencia | `nexo-attendance` ([detalle](asistencia.md)) | Operativo; reporte para administradores y, a futuro, Recursos Humanos |
 | Capacitación | `nexo-training` ([detalle](capacitacion.md)) | Operativo; falta probar con usuarios reales |
+| Aula virtual (instituciones educativas) | `nexo-education` ([detalle](educacion.md)) | Implementado y probado con pruebas unitarias y de interfaz; sin desplegar con Docker |
 | Colaboración entre empresas | [Alianzas](alianzas.md) | Archivos, tableros, calendarios y formularios |
 
 ## Criterio técnico: Go para el código propio
@@ -38,7 +39,7 @@ Python propio que queda:
 
 ## Pendientes antes de ofrecerlo a una empresa
 
-- Crear el administrador de cada empresa (BETA no tiene).
+- Crear el administrador de cada empresa (EDU no tiene).
 - Sustituir el certificado autofirmado por uno válido.
 - Conectar las llamadas entre empresas con las alianzas.
 - Retirar del repositorio `compose-build.log` y `compose-up.log`.

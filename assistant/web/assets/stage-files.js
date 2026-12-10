@@ -1,0 +1,111 @@
+// SPDX-FileCopyrightText: 2026 Kent Lin, Luis Quillas, Jeniffer Castillo
+// SPDX-License-Identifier: Apache-2.0
+// Capa del escenario de AIRI: muestra la propuesta de archivo del asistente
+// (crear o editar) y solo la ejecuta cuando la persona pulsa Aplicar.
+(() => {
+  const tenant = new URLSearchParams(location.search).get("tenant");
+  if (!tenant) return;
+  const endpoint = "/airi/api/" + encodeURIComponent(tenant);
+  let shown = "";
+  let card = null;
+
+  async function call(path, options) {
+    const response = await fetch(endpoint + path, options);
+    const body = response.status === 204 ? {} : await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error((body && body.error) || "No se pudo completar la acción.");
+    return body;
+  }
+
+  const post = (path, body) =>
+    call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+
+  function line(parent, label, value) {
+    const row = document.createElement("div");
+    const strong = document.createElement("strong");
+    strong.textContent = label + " ";
+    const text = document.createElement("span");
+    text.textContent = value;
+    text.style.whiteSpace = "pre-wrap";
+    row.append(strong, text);
+    parent.append(row);
+  }
+
+  function close() {
+    if (card) card.remove();
+    card = null;
+    shown = "";
+  }
+
+  function render(pending) {
+    close();
+    const action = JSON.parse(pending.action);
+    card = document.createElement("section");
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-label", "Propuesta del asistente");
+    card.style.cssText =
+      "position:fixed;right:1rem;bottom:1rem;z-index:2147483647;max-width:min(28rem,92vw);max-height:70vh;overflow:auto;" +
+      "background:#fff;color:#111;border:1px solid #888;border-radius:.6rem;padding:.9rem;font:14px/1.4 system-ui,sans-serif;" +
+      "box-shadow:0 6px 24px rgba(0,0,0,.3)";
+    const title = document.createElement("h2");
+    title.style.cssText = "margin:0 0 .5rem;font-size:1rem";
+    title.textContent = action.accion === "crear" ? "El asistente quiere crear un archivo" : "El asistente quiere editar un archivo";
+    card.append(title);
+    line(card, "Archivo:", action.nombre);
+    if (action.accion === "crear") {
+      line(card, "Contenido:", action.contenido);
+    } else {
+      line(card, "Cambiar:", action.buscar);
+      line(card, "Por:", action.reemplazar || "(vacío)");
+    }
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    status.style.margin = ".5rem 0 0";
+    status.hidden = true;
+    const buttons = document.createElement("div");
+    buttons.style.cssText = "display:flex;gap:.5rem;margin-top:.7rem";
+    const apply = document.createElement("button");
+    apply.type = "button";
+    apply.textContent = "Aplicar";
+    const discard = document.createElement("button");
+    discard.type = "button";
+    discard.textContent = "Descartar";
+    for (const button of [apply, discard]) button.style.cssText = "padding:.4rem .8rem;border-radius:.4rem;border:1px solid #444;cursor:pointer;font:inherit";
+    apply.style.background = "#1f6feb";
+    apply.style.color = "#fff";
+    buttons.append(apply, discard);
+    card.append(buttons, status);
+    document.body.append(card);
+    apply.addEventListener("click", async () => {
+      apply.disabled = discard.disabled = true;
+      try {
+        const done = await post("/apply", { action: pending.action, ticket: pending.ticket });
+        status.textContent = done.message || "Hecho.";
+        status.hidden = false;
+        setTimeout(close, 6000);
+      } catch (error) {
+        status.textContent = error.message;
+        status.hidden = false;
+        discard.disabled = false;
+      }
+    });
+    discard.addEventListener("click", async () => {
+      await post("/dismiss").catch(() => {});
+      close();
+    });
+  }
+
+  async function poll() {
+    if (document.hidden) return;
+    try {
+      const pending = await call("/pending");
+      if (pending.action && pending.action !== shown) {
+        shown = pending.action;
+        render(pending);
+      }
+    } catch (error) {
+      // Sin sesión o sin permisos: la capa no muestra nada.
+    }
+  }
+
+  setInterval(poll, 2000);
+})();

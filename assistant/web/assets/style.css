@@ -30,6 +30,9 @@ h1 { margin: 0; font-size: clamp(2rem, 6vw, 3rem); line-height: 1.1; overflow-wr
 .message p { margin: .3rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .message audio { display: block; width: 100%; margin-top: .5rem; }
 .message button { margin-top: .5rem; }
+.message .save { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .5rem; }
+.message .save input { flex: 1 1 12rem; min-width: 0; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: .5rem; font: inherit; }
+.message .save p { flex-basis: 100%; margin: 0; }
 .notice { margin-bottom: 0; }
 textarea { display: block; width: 100%; min-height: 5.5rem; resize: vertical; margin-block: .35rem .75rem; padding: .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--white); color: var(--ink); font: inherit; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }

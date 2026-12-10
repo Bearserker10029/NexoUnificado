@@ -2,7 +2,7 @@
 # Usuarios exclusivos de laboratorio H10. Requiere claves en variables de entorno.
 set -eu
 : "${KC_ADMIN_USER:?}" "${KC_ADMIN_PASSWORD:?}"
-: "${ACME1_PASSWORD:?}" "${ACME2_PASSWORD:?}" "${BETA1_PASSWORD:?}"
+: "${ACME1_PASSWORD:?}" "${ACME2_PASSWORD:?}" "${EDU1_PASSWORD:?}"
 kcadm() { docker exec nexo-keycloak /opt/keycloak/bin/kcadm.sh "$@"; }
 kcadm config credentials --server http://localhost:8080 --realm master \
   --user "$KC_ADMIN_USER" --password "$KC_ADMIN_PASSWORD"
@@ -21,5 +21,5 @@ create_user() {
 }
 create_user nexo-acme acme1 "$ACME1_PASSWORD"
 create_user nexo-acme acme2 "$ACME2_PASSWORD"
-create_user nexo-beta beta1 "$BETA1_PASSWORD"
-echo "Usuarios H10 creados. ACME1 y BETA1 usan las extensiones TLS 1001/2001 de prueba."
+create_user nexo-edu edu1 "$EDU1_PASSWORD"
+echo "Usuarios H10 creados. ACME1 y EDU1 usan las extensiones TLS 1001/2001 de prueba."

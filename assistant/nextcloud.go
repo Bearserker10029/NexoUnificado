@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -48,10 +49,12 @@ type Nextcloud interface {
 }
 
 type NextcloudClient struct {
-	base       string
-	host       string
-	client     *http.Client
-	longClient *http.Client
+	base          string
+	host          string
+	client        *http.Client
+	longClient    *http.Client
+	filesPassword string
+	live          *liveEditor
 }
 
 func newNextcloud(base, host string) *NextcloudClient {
@@ -301,4 +304,229 @@ func extractDOCX(data []byte) (string, error) {
 
 func extractPDF(ctx context.Context, data []byte) (string, error) {
 	return runPDFToText(ctx, data)
+}
+
+// FileWriter guarda texto en Nextcloud con la cuenta de servicio "Asistente IA"
+// de la empresa y lo comparte con quien lo pidió. Devuelve el nombre final.
+type FileWriter interface {
+	SaveShared(ctx context.Context, tenant, recipient, name, content string) (string, error)
+	// EditShared reemplaza, en un archivo que la cuenta de servicio puede
+	// editar, un texto que debe aparecer exactamente una vez.
+	EditShared(ctx context.Context, tenant, remotePath, find, replace string) error
+}
+
+var (
+	errEditNotFound  = errors.New("archivo no encontrado o no compartido con el asistente")
+	errEditNoMatch   = errors.New("el texto a reemplazar no aparece en el archivo")
+	errEditAmbiguous = errors.New("el texto a reemplazar aparece varias veces")
+	errEditChanged   = errors.New("el archivo cambió mientras tanto")
+	errEditTooBig    = errors.New("el archivo es demasiado grande para editarlo")
+	errEditLocked    = errors.New("el archivo está abierto en un editor y Nextcloud lo tiene bloqueado")
+	maxEditBytes     = 512 * 1024
+)
+
+var remoteSegmentPattern = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N} _()-]*(\.[A-Za-z0-9]{1,4})?$`)
+
+// cleanRemotePath valida la ruta de un archivo dentro de la cuenta de
+// servicio: uno o dos niveles, sin "..", sin ocultos y con .md, .txt, .csv o
+// .docx (este último solo se edita con la edición en vivo de Collabora).
+func cleanRemotePath(value string) (string, bool) {
+	value = strings.TrimSpace(value)
+	segments := strings.Split(value, "/")
+	if len(segments) < 1 || len(segments) > 2 {
+		return "", false
+	}
+	for _, segment := range segments {
+		if !remoteSegmentPattern.MatchString(segment) {
+			return "", false
+		}
+	}
+	switch strings.ToLower(path.Ext(segments[len(segments)-1])) {
+	case ".md", ".txt", ".csv", ".docx":
+		return value, true
+	}
+	return "", false
+}
+
+const (
+	aiFolder       = "Asistente IA"
+	maxSavedCopies = 20
+)
+
+// aiAccount es el usuario de Nextcloud que firma los archivos del asistente.
+func aiAccount(tenant string) string { return tenant + ".asistente-ia" }
+
+var fileStemPattern = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N} _-]*$`)
+
+// cleanFileName normaliza el nombre pedido: sin rutas, sin puntos ocultos y
+// solo con terminación .md o .txt (.md si no se indica).
+func cleanFileName(value string) (string, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		value = "Respuesta del asistente"
+	}
+	extension := ".md"
+	lower := strings.ToLower(value)
+	switch {
+	case strings.HasSuffix(lower, ".md"):
+		value = value[:len(value)-3]
+	case strings.HasSuffix(lower, ".txt"):
+		value, extension = value[:len(value)-4], ".txt"
+	}
+	value = strings.TrimSpace(value)
+	if len([]rune(value)) > 80 || !fileStemPattern.MatchString(value) {
+		return "", false
+	}
+	return value + extension, true
+}
+
+func (n *NextcloudClient) service(ctx context.Context, method, requestPath string, body io.Reader, headers map[string]string, account string) (*http.Response, error) {
+	request, err := http.NewRequestWithContext(ctx, method, n.base+requestPath, body)
+	if err != nil {
+		return nil, err
+	}
+	request.SetBasicAuth(account, n.filesPassword)
+	request.Header.Set("OCS-APIRequest", "true")
+	request.Header.Set("Accept", "application/json")
+	for key, value := range headers {
+		request.Header.Set(key, value)
+	}
+	if n.host != "" {
+		request.Host = n.host
+	}
+	return n.client.Do(request)
+}
+
+// SaveShared escribe el archivo en la carpeta "Asistente IA" de la cuenta de
+// servicio de la empresa (sin pisar uno existente) y lo comparte con quien lo
+// pidió con permiso de lectura y edición.
+func (n *NextcloudClient) SaveShared(ctx context.Context, tenant, recipient, name, content string) (string, error) {
+	if n.base == "" || n.filesPassword == "" {
+		return "", errors.New("escritura de archivos no configurada")
+	}
+	account := aiAccount(tenant)
+	root := "/remote.php/dav/files/" + url.PathEscape(account) + "/" + url.PathEscape(aiFolder)
+	response, err := n.service(ctx, "MKCOL", root, nil, nil, account)
+	if err != nil {
+		return "", err
+	}
+	response.Body.Close()
+	// 201 = creada; 405 = ya existía.
+	if response.StatusCode != http.StatusCreated && response.StatusCode != http.StatusMethodNotAllowed {
+		return "", fmt.Errorf("no se pudo preparar la carpeta (%d)", response.StatusCode)
+	}
+	stem, extension := name[:len(name)-len(path.Ext(name))], path.Ext(name)
+	contentType := "text/markdown; charset=utf-8"
+	if extension == ".txt" {
+		contentType = "text/plain; charset=utf-8"
+	}
+	final := ""
+	for attempt := 0; attempt < maxSavedCopies && final == ""; attempt++ {
+		candidate := name
+		if attempt > 0 {
+			candidate = fmt.Sprintf("%s (%d)%s", stem, attempt+1, extension)
+		}
+		put, err := n.service(ctx, http.MethodPut, root+"/"+url.PathEscape(candidate), strings.NewReader(content),
+			map[string]string{"Content-Type": contentType, "If-None-Match": "*"}, account)
+		if err != nil {
+			return "", err
+		}
+		put.Body.Close()
+		switch put.StatusCode {
+		case http.StatusCreated, http.StatusNoContent:
+			final = candidate
+		case http.StatusPreconditionFailed:
+			// Ya existe: se prueba con el siguiente número.
+		default:
+			return "", fmt.Errorf("no se pudo escribir el archivo (%d)", put.StatusCode)
+		}
+	}
+	if final == "" {
+		return "", errors.New("demasiadas copias con el mismo nombre")
+	}
+	form := url.Values{
+		"path":        {"/" + aiFolder + "/" + final},
+		"shareType":   {"0"},
+		"shareWith":   {recipient},
+		"permissions": {"3"},
+	}
+	share, err := n.service(ctx, http.MethodPost, "/ocs/v2.php/apps/files_sharing/api/v1/shares",
+		strings.NewReader(form.Encode()), map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, account)
+	if err != nil {
+		return "", err
+	}
+	share.Body.Close()
+	if share.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("no se pudo compartir el archivo (%d)", share.StatusCode)
+	}
+	return final, nil
+}
+
+// EditShared edita con la cuenta de servicio un archivo que la persona
+// compartió con el asistente (o que el asistente creó). Usa If-Match para no
+// pisar un cambio hecho mientras tanto.
+func (n *NextcloudClient) EditShared(ctx context.Context, tenant, remotePath, find, replace string) error {
+	if n.base == "" || n.filesPassword == "" {
+		return errors.New("escritura de archivos no configurada")
+	}
+	if isLiveDocument(remotePath) {
+		if n.live == nil {
+			return errEditUnsupported
+		}
+		return n.live.edit(ctx, tenant, remotePath, find, replace)
+	}
+	account := aiAccount(tenant)
+	target := "/remote.php/dav/files/" + url.PathEscape(account) + "/" + escapePathPreservingSlashes(remotePath)
+	response, err := n.service(ctx, http.MethodGet, target, nil, nil, account)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode == http.StatusNotFound {
+		return errEditNotFound
+	}
+	if response.StatusCode == http.StatusLocked {
+		return errEditLocked
+	}
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("no se pudo leer el archivo (%d)", response.StatusCode)
+	}
+	if response.ContentLength > int64(maxEditBytes) {
+		return errEditTooBig
+	}
+	raw, err := io.ReadAll(io.LimitReader(response.Body, int64(maxEditBytes)+1))
+	if err != nil {
+		return err
+	}
+	if len(raw) > maxEditBytes {
+		return errEditTooBig
+	}
+	current := string(raw)
+	switch strings.Count(current, find) {
+	case 0:
+		return errEditNoMatch
+	case 1:
+	default:
+		return errEditAmbiguous
+	}
+	updated := strings.Replace(current, find, replace, 1)
+	headers := map[string]string{"Content-Type": "text/plain; charset=utf-8"}
+	if etag := response.Header.Get("ETag"); etag != "" {
+		headers["If-Match"] = etag
+	}
+	put, err := n.service(ctx, http.MethodPut, target, strings.NewReader(updated), headers, account)
+	if err != nil {
+		return err
+	}
+	put.Body.Close()
+	switch put.StatusCode {
+	case http.StatusOK, http.StatusCreated, http.StatusNoContent:
+		return nil
+	case http.StatusPreconditionFailed:
+		return errEditChanged
+	case http.StatusLocked:
+		// Nextcloud Office bloquea el archivo mientras alguien lo tiene abierto.
+		return errEditLocked
+	}
+	return fmt.Errorf("no se pudo guardar el archivo (%d)", put.StatusCode)
 }

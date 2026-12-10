@@ -33,6 +33,7 @@ var serviceLabels = map[string]string{
 	"telefonia":        "Telefonía",
 	"videoconferencia": "Videoconferencia",
 	"capacitacion":     "Capacitación",
+	"aula":             "Aula",
 	"asistente-ia":     "Asistente IA",
 }
 

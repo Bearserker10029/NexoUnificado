@@ -13,6 +13,7 @@ networks:
 
 volumes:
   training_data:
+  education_data:
   prometheus_data:
   grafana_data:
   asterisk_lib:
@@ -134,6 +135,17 @@ services:
       GROQ_API_KEYS: ${GROQ_API_KEYS:-}
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
       AI_SESSION_SECRET: ${AI_SESSION_SECRET:-}
+      # Claude como proveedor ("anthropic" en ai_provider del registro de empresas).
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-5-5}
+      ANTHROPIC_VERSION: ${ANTHROPIC_VERSION:-2026-10-21}
+      # Cuenta de servicio "Asistente IA" de Nextcloud por empresa: con ella el asistente
+      # guarda respuestas como archivos compartidos con quien las pidió (vacío = desactivado).
+      AI_FILES_PASSWORD: ${AI_FILES_PASSWORD:-}
+      # Edición en vivo de .docx en Collabora (apagada por defecto; ver docs/asistente-ia).
+      COLLABORA_LIVE: ${COLLABORA_LIVE:-0}
+      COLLABORA_WS_URL: ${COLLABORA_WS_URL:-ws://collabora:9980}
+      COLLABORA_INSECURE_TLS: ${COLLABORA_INSECURE_TLS:-0}
       # Lectura de archivos de Nextcloud con el token de Keycloak de cada usuario (vacío = desactivado).
       NEXTCLOUD_INTERNAL_URL: http://nextcloud
       NEXTCLOUD_HOST: ${NEXO_HOST:-localhost}
@@ -298,6 +310,9 @@ services:
         condition: service_healthy
         restart: true
       nexo-training:
+        condition: service_healthy
+        restart: true
+      nexo-education:
         condition: service_healthy
         restart: true
       nextcloud-whiteboard:
@@ -809,11 +824,44 @@ services:
       start_period: 10s
     networks: [ srv ]
 
+  # Aula virtual de las instituciones educativas: cursos y secciones, tareas,
+  # notas, libreta y asistencia por clase. Solo atiende a las instituciones del
+  # registro con org_type "educacion"; en colegios aplica las reglas de menores
+  # (consentimiento del apoderado y contactos restringidos). Reutiliza la sesion
+  # nexo_voip; los datos quedan en su volumen.
+  nexo-education:
+    image: ghcr.io/bearserker10029/nexo-education:latest
+    build: ./education
+    container_name: nexo-education
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      EDUCATION_TIMEZONE: ${EDUCATION_TIMEZONE:-America/Lima}
+      VOIP_SESSION_SECRET: ${VOIP_SESSION_SECRET:?Define VOIP_SESSION_SECRET en el archivo .env}
+      NEXTCLOUD_INTERNAL_URL: http://nextcloud
+      NEXTCLOUD_HOST: ${NEXO_HOST:-localhost}
+      NEXO_TENANTS: /tenants/registry.json
+    volumes:
+      - education_data:/data
+      - ./tenants:/tenants:ro
+    security_opt: [ "no-new-privileges:true" ]
+    read_only: true
+    healthcheck:
+      test: [ "CMD", "/app/nexo-education", "--healthcheck" ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks: [ srv ]
+
   # Edicion compartida: Collabora Online (CODE) integrado en Nextcloud Office.
   # Sin puertos publicados: el navegador llega por Nginx (/browser, /cool,
   # /hosting) y Collabora llama a Nextcloud por el listener interno :8082.
+  # Version fijada (26.04.6.2.1, la desplegada el 2026-12-08) con su digest: el
+  # asistente dependera del protocolo de Collabora, que cambia entre versiones.
+  # Para actualizar, cambia la etiqueta y el digest a la vez y vuelve a probar.
   collabora:
-    image: collabora/code:latest
+    image: collabora/code:26.04.6.2.1@sha256:a2f5d4e88addd46033d8440f7a13b82f7e6fe444bf8c6b5a3eadc789f0b5342b
     container_name: nexo-collabora
     restart: unless-stopped
     cap_add: [ MKNOD ]

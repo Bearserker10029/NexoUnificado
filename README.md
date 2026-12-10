@@ -104,6 +104,7 @@ mismo esquema, IP y puerto:
 | `/docs/workspace/` | [Nexo Workspace](docs/nexo-workspace.md), página inicial dentro de Nextcloud: pestañas y pantalla dividida | La sesión ya iniciada de Nextcloud o Keycloak |
 | `/attendance/` o `/<empresa>/attendance/` | [Asistencia](docs/asistencia.md): entrada, descansos, salida y reportes | Keycloak; reportes solo para administradores o RR. HH. |
 | `/<empresa>/training/` | [Capacitación](docs/capacitacion.md): documentos, videos, enlaces y avance | Keycloak y servicio `capacitacion`; publica el administrador o RR. HH. |
+| `/<institución>/aula/` | [Educación](docs/educacion.md): cursos, secciones, tareas, notas, libreta y asistencia por clase; docente y alumno (más apoderado en colegios) | Keycloak y servicio `aula`; el tipo de organización `educacion` cambia textos y módulos |
 | `/docs/apps/forms/` | Formularios de Nextcloud | Sesión de Nextcloud |
 | `/docs/apps/deck/` | Tableros de Nextcloud | Sesión de Nextcloud |
 | `/docs/apps/calendar/` | Calendario de Nextcloud | Sesión de Nextcloud |
@@ -113,7 +114,10 @@ mismo esquema, IP y puerto:
 | `/docs/admin-login` | Acceso local de administración de Nextcloud | `NC_ADMIN_USER` |
 
 Collabora Online (edición compartida de documentos) no tiene una ruta propia para
-las personas: se abre desde Nextcloud Office.
+las personas: se abre desde Nextcloud Office. Con `COLLABORA_LIVE=1`, el asistente
+de IA puede editar un `.docx` compartido con él entrando al documento como «Asistente
+IA» (ver [docs/asistente-ia](docs/asistente-ia/README.md)); la imagen de Collabora está
+fijada a la versión probada.
 
 El certificado es autofirmado y exclusivo del laboratorio. Para confiarlo solo
 en el usuario actual de Windows:
@@ -238,8 +242,8 @@ reversión: [docs/nexo-workspace.md](docs/nexo-workspace.md).
 
 ## Modo multiempresa (H10)
 
-`docker-compose.override.yml` incorpora automáticamente ACME (`1xxx`) y BETA
-(`2xxx`) sin eliminar el modo tradicional. Cada empresa tiene su realm de Keycloak
+`docker-compose.override.yml` incorpora automáticamente ACME (`1xxx`, empresa) y EDU (`2xxx`, institución
+educativa) sin eliminar el modo tradicional. Cada empresa tiene su realm de Keycloak
 (`nexo-<empresa>`), su Synapse, su Element y su Jitsi, y Nextcloud configura un
 proveedor OIDC y un menú distintos para cada una. El archivo
 `docker-compose.multiempresa.yml` conserva una copia equivalente por
@@ -254,7 +258,7 @@ docker compose config --quiet
 docker compose up -d --build
 ```
 
-`scripts/new-secrets.ps1` genera los secretos SIP de ACME y BETA que faltan en
+`scripts/new-secrets.ps1` genera los secretos SIP de ACME y EDU que faltan en
 `.env`. El CDR interempresas queda en Asterisk bajo
 `/var/log/asterisk/cdr-custom/interempresas.csv`.
 

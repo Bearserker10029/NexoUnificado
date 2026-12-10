@@ -59,6 +59,8 @@ type App struct {
 	lookupIP       ipLookup
 	nextcloud      NextcloudService
 	fileTokens     *fileTokenStore
+	fileWriter     FileWriter
+	pending        *pendingActions
 	tickets        *speechTickets
 	templates      *template.Template
 	configMu       sync.Mutex
@@ -80,10 +82,18 @@ func newApp(config *Config) (*App, error) {
 		lookupIP:       lookup,
 		nextcloud:      newNextcloud(config.NextcloudURL, config.NextcloudHost),
 		fileTokens:     newFileTokenStore(4096),
+		pending:        newPendingActions(),
 		tickets:        newSpeechTickets(config.SessionSecret),
 		templates:      templates,
 	}
 	app.jwks = newJWKSCache(app.oidcClient)
+	if client, ok := app.nextcloud.(*NextcloudClient); ok && client.Enabled() && config.AIFilesPassword != "" {
+		client.filesPassword = config.AIFilesPassword
+		if config.CollaboraLive {
+			client.live = newLiveEditor(client, config.CollaboraWSURL, config.CollaboraInsecure)
+		}
+		app.fileWriter = client
+	}
 	return app, nil
 }
 
@@ -102,6 +112,10 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("DELETE /airi/api/{tenant}/design/{name}", a.design)
 	mux.HandleFunc("POST /airi/api/{tenant}/chat", a.chat)
 	mux.HandleFunc("POST /airi/api/{tenant}/speech", a.speech)
+	mux.HandleFunc("POST /airi/api/{tenant}/save", a.saveFile)
+	mux.HandleFunc("POST /airi/api/{tenant}/apply", a.applyAction)
+	mux.HandleFunc("GET /airi/api/{tenant}/pending", a.pendingAction)
+	mux.HandleFunc("POST /airi/api/{tenant}/dismiss", a.dismissAction)
 	mux.HandleFunc("GET /airi/api/{tenant}/v1/models", a.stageModels)
 	mux.HandleFunc("POST /airi/api/{tenant}/v1/chat/completions", a.stageChat)
 	mux.HandleFunc("POST /airi/api/{tenant}/v1/audio/speech", a.stageSpeech)
@@ -407,6 +421,7 @@ func (a *App) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	session.User = &User{
 		Sub:       subject,
+		Username:  username,
 		Issuer:    issuerClaim,
 		Expires:   claimInt64(claims["exp"]),
 		Admin:     tenant != "" && containsString(groups, tenant+"-administradores"),
@@ -565,6 +580,10 @@ func (a *App) stageIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	metas := `<meta name="nexo-profile" content="` + profile + `">` +
 		`<meta name="nexo-admin" content="` + admin + `">`
+	if a.canSaveFiles(tenant, user) {
+		// Capa que muestra las propuestas de archivo del asistente para aprobarlas.
+		metas += `<script src="` + prefix + `/assets/stage-files.js" defer></script>`
+	}
 	html := strings.Replace(string(raw), "<head>", "<head>"+metas, 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", stageCSP(raw))
@@ -883,7 +902,15 @@ func (a *App) chat(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "La pregunta o el historial tienen un formato inválido.")
 		return
 	}
-	answer, err := provider.Reply(r.Context(), messages, a.filesContext(r.Context(), user, files, messages))
+	contextText := a.filesContext(r.Context(), user, files, messages)
+	canSave := a.canSaveFiles(tenant, user)
+	if canSave {
+		if contextText != "" {
+			contextText += "\n\n"
+		}
+		contextText += a.fileInstructions()
+	}
+	answer, err := provider.Reply(r.Context(), messages, contextText)
 	if err != nil {
 		var providerErr *ProviderError
 		if errors.As(err, &providerErr) {
@@ -893,13 +920,216 @@ func (a *App) chat(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadGateway, "El asistente no pudo generar una respuesta.")
 		return
 	}
+	answer, action := extractAction(answer)
+	answer = truncateRunes(answer, 3000)
+	if strings.TrimSpace(answer) == "" {
+		answer = "Listo, revisa la propuesta de abajo."
+		if action == nil {
+			answer = "No pude preparar ese archivo. Prueba de nuevo con una petición más corta."
+		}
+	}
 	digest := sha256Hex(answer)
 	ticket, err := a.tickets.issue(user.Issuer, user.Sub, digest)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "No se pudo autorizar el audio.")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"text": answer, "speech_ticket": ticket})
+	reply := map[string]string{"text": answer, "speech_ticket": ticket}
+	if canSave {
+		reply["can_save"] = "1"
+		if action != nil {
+			canonical := action.canonical()
+			if actionTicket, ticketErr := a.tickets.issue(user.Issuer, user.Sub, actionDigest(canonical)); ticketErr == nil {
+				reply["action"] = canonical
+				reply["action_ticket"] = actionTicket
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, reply)
+}
+
+// canSaveFiles indica si esta sesión puede pedir que el asistente guarde una
+// respuesta en Nextcloud: hace falta la cuenta de servicio y saber qué usuario
+// de Nextcloud es quien pregunta (las sesiones antiguas no lo guardaban).
+func (a *App) canSaveFiles(tenant string, user *User) bool {
+	return a.fileWriter != nil && nextcloudRecipient(tenant, user) != ""
+}
+
+// nextcloudRecipient devuelve el usuario de Nextcloud con quien se comparte el
+// archivo, o "" si no pertenece a la empresa de la ruta: la cuenta de servicio
+// de una empresa nunca comparte con personas de otra.
+func nextcloudRecipient(tenant string, user *User) string {
+	name := user.Username
+	if tenant == "" || len(name) <= len(tenant)+1 || !strings.HasPrefix(name, tenant) {
+		return ""
+	}
+	if separator := name[len(tenant)]; separator != '.' && separator != '-' && separator != '_' {
+		return ""
+	}
+	return name
+}
+
+// saveFile guarda una respuesta del asistente como archivo de Nextcloud. Solo
+// admite texto que el propio asistente generó (el mismo ticket firmado que
+// autoriza el audio), lo escribe la cuenta "Asistente IA" de la empresa y lo
+// comparte con quien lo pidió, así que en Archivos aparece como creado por el
+// asistente y no como si lo hubiera escrito la persona.
+func (a *App) saveFile(w http.ResponseWriter, r *http.Request) {
+	tenant := r.PathValue("tenant")
+	user, _, _, failure := a.apiAccess(r, tenant)
+	if failure != nil {
+		writeJSONError(w, failure.status, failure.message)
+		return
+	}
+	if a.fileWriter == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "Guardar en Archivos no está habilitado.")
+		return
+	}
+	recipient := nextcloudRecipient(tenant, user)
+	if recipient == "" {
+		writeJSONError(w, http.StatusForbidden, "Vuelve a abrir el asistente para poder guardar archivos.")
+		return
+	}
+	body, ok := decodeJSONBody(w, r)
+	if !ok {
+		return
+	}
+	text, textOK := body["text"].(string)
+	ticket, ticketOK := body["ticket"].(string)
+	name, _ := body["name"].(string)
+	if !textOK || !ticketOK || utf8.RuneCountInString(text) < 1 || utf8.RuneCountInString(text) > 3000 {
+		writeJSONError(w, http.StatusBadRequest, "Se requiere una respuesta válida.")
+		return
+	}
+	if err := a.tickets.verify(ticket, user.Issuer, user.Sub, sha256Hex(text), 600*time.Second); err != nil {
+		if errors.Is(err, errTicketMismatch) {
+			writeJSONError(w, http.StatusForbidden, "La autorización no corresponde a esta respuesta.")
+			return
+		}
+		writeJSONError(w, http.StatusForbidden, "La autorización caducó. Vuelve a preguntar.")
+		return
+	}
+	fileName, ok := cleanFileName(name)
+	if !ok {
+		writeJSONError(w, http.StatusBadRequest, "Nombre de archivo no válido: usa letras, números, espacios, guion y terminación .md o .txt.")
+		return
+	}
+	saved, err := a.fileWriter.SaveShared(r.Context(), tenant, recipient, fileName, text)
+	if err != nil {
+		writeJSONError(w, http.StatusBadGateway, "No se pudo guardar el archivo en Nextcloud.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"name": saved})
+}
+
+// applyAction ejecuta una acción de archivo que la persona aprobó. La acción
+// debe ser exactamente la que firmó el servidor para esta persona (ticket de
+// 10 minutos) y la ejecuta la cuenta "Asistente IA" de la empresa.
+func (a *App) applyAction(w http.ResponseWriter, r *http.Request) {
+	tenant := r.PathValue("tenant")
+	user, _, _, failure := a.apiAccess(r, tenant)
+	if failure != nil {
+		writeJSONError(w, failure.status, failure.message)
+		return
+	}
+	if a.fileWriter == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "Guardar en Archivos no está habilitado.")
+		return
+	}
+	recipient := nextcloudRecipient(tenant, user)
+	if recipient == "" {
+		writeJSONError(w, http.StatusForbidden, "Vuelve a abrir el asistente para poder guardar archivos.")
+		return
+	}
+	body, ok := decodeJSONBody(w, r)
+	if !ok {
+		return
+	}
+	raw, rawOK := body["action"].(string)
+	ticket, ticketOK := body["ticket"].(string)
+	if !rawOK || !ticketOK || len(raw) > 4*(maxActionContent+maxActionFind) {
+		writeJSONError(w, http.StatusBadRequest, "La acción no es válida.")
+		return
+	}
+	if err := a.tickets.verify(ticket, user.Issuer, user.Sub, actionDigest(raw), 600*time.Second); err != nil {
+		writeJSONError(w, http.StatusForbidden, "La aprobación caducó o no corresponde a esta propuesta. Vuelve a pedirlo.")
+		return
+	}
+	a.pending.clear(pendingKey(tenant, user.Issuer, user.Sub))
+	var action FileAction
+	if err := json.Unmarshal([]byte(raw), &action); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "La acción no es válida.")
+		return
+	}
+	clean, valid := action.normalize()
+	if !valid || clean.canonical() != raw {
+		writeJSONError(w, http.StatusBadRequest, "La acción no es válida.")
+		return
+	}
+	switch clean.Action {
+	case actionCreate:
+		saved, err := a.fileWriter.SaveShared(r.Context(), tenant, recipient, clean.Name, clean.Content)
+		if err != nil {
+			writeJSONError(w, http.StatusBadGateway, "No se pudo crear el archivo en Nextcloud.")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"name": saved, "message": "Creado «" + saved + "». Lo verás en Archivos, en Compartido contigo."})
+	case actionEdit:
+		err := a.fileWriter.EditShared(r.Context(), tenant, clean.Name, clean.Find, clean.Replace)
+		switch {
+		case err == nil:
+			writeJSON(w, http.StatusOK, map[string]string{"name": clean.Name, "message": "Editado «" + clean.Name + "»."})
+		case errors.Is(err, errEditNotFound):
+			writeJSONError(w, http.StatusNotFound, "No encuentro ese archivo. Compártelo con «Asistente IA» en Nextcloud (permiso de edición) y vuelve a pedirlo.")
+		case errors.Is(err, errEditNoMatch):
+			writeJSONError(w, http.StatusConflict, "El texto que había que cambiar ya no está en el archivo.")
+		case errors.Is(err, errEditAmbiguous):
+			writeJSONError(w, http.StatusConflict, "Ese texto aparece varias veces en el archivo; pide el cambio con más contexto.")
+		case errors.Is(err, errEditChanged):
+			writeJSONError(w, http.StatusConflict, "El archivo cambió mientras tanto. Vuelve a pedirlo.")
+		case errors.Is(err, errEditLocked):
+			writeJSONError(w, http.StatusLocked, "El archivo está abierto en un editor (Collabora) y Nextcloud lo tiene bloqueado. Ciérralo y vuelve a pedirlo.")
+		case errors.Is(err, errEditTooBig):
+			writeJSONError(w, http.StatusRequestEntityTooLarge, "El archivo es demasiado grande para editarlo.")
+		case errors.Is(err, errEditUnsupported):
+			writeJSONError(w, http.StatusUnsupportedMediaType, "Editar archivos de Word requiere la edición en vivo de Collabora, que no está activada en esta instalación.")
+		case errors.Is(err, errEditReadOnly):
+			writeJSONError(w, http.StatusForbidden, "El asistente solo tiene permiso de lectura sobre ese documento. Compártelo con «Asistente IA» con permiso de edición.")
+		case errors.Is(err, errLiveUnconfirmed):
+			writeJSONError(w, http.StatusBadGateway, "Envié el cambio al documento pero no pude confirmar que se guardó. Revisa el documento antes de repetirlo.")
+		default:
+			writeJSONError(w, http.StatusBadGateway, "No se pudo editar el archivo en Nextcloud.")
+		}
+	}
+}
+
+// pendingAction devuelve la propuesta de archivo pendiente de esta persona en el
+// escenario (204 si no hay). No la consume: se retira al aplicarla o descartarla.
+func (a *App) pendingAction(w http.ResponseWriter, r *http.Request) {
+	tenant := r.PathValue("tenant")
+	user, _, _, failure := a.apiAccess(r, tenant)
+	if failure != nil {
+		writeJSONError(w, failure.status, failure.message)
+		return
+	}
+	item, ok := a.pending.get(pendingKey(tenant, user.Issuer, user.Sub))
+	if !ok || !a.canSaveFiles(tenant, user) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]string{"action": item.Action, "ticket": item.Ticket})
+}
+
+func (a *App) dismissAction(w http.ResponseWriter, r *http.Request) {
+	tenant := r.PathValue("tenant")
+	user, _, _, failure := a.apiAccess(r, tenant)
+	if failure != nil {
+		writeJSONError(w, failure.status, failure.message)
+		return
+	}
+	a.pending.clear(pendingKey(tenant, user.Issuer, user.Sub))
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func sha256Hex(value string) string {
@@ -1099,7 +1329,15 @@ func (a *App) stageChat(w http.ResponseWriter, r *http.Request) {
 	if len(trimmed) > 5 {
 		trimmed = trimmed[len(trimmed)-5:]
 	}
-	answer, err := provider.Reply(r.Context(), trimmed, a.filesContext(r.Context(), user, files, history))
+	contextText := a.filesContext(r.Context(), user, files, history)
+	canSave := a.canSaveFiles(tenant, user)
+	if canSave {
+		if contextText != "" {
+			contextText += "\n\n"
+		}
+		contextText += a.fileInstructions()
+	}
+	answer, err := provider.Reply(r.Context(), trimmed, contextText)
 	if err != nil {
 		var providerErr *ProviderError
 		if errors.As(err, &providerErr) {
@@ -1108,6 +1346,21 @@ func (a *App) stageChat(w http.ResponseWriter, r *http.Request) {
 		}
 		stageError(w, "El asistente no pudo generar una respuesta.", http.StatusBadGateway)
 		return
+	}
+	answer, action := extractAction(answer)
+	answer = truncateRunes(answer, 3000)
+	if action != nil && canSave {
+		canonical := action.canonical()
+		if ticket, ticketErr := a.tickets.issue(user.Issuer, user.Sub, actionDigest(canonical)); ticketErr == nil {
+			a.pending.put(pendingKey(tenant, user.Issuer, user.Sub), pendingAction{
+				Action: canonical, Ticket: ticket, Expires: time.Now().Add(600 * time.Second)})
+			if strings.TrimSpace(answer) == "" {
+				answer = "Listo, revisa la propuesta en pantalla."
+			}
+		}
+	}
+	if strings.TrimSpace(answer) == "" {
+		answer = "No pude preparar ese archivo. Prueba de nuevo con una petición más corta."
 	}
 	meta := map[string]any{
 		"id":      "chatcmpl-" + randomHex(12),
@@ -1186,4 +1439,3 @@ func (a *App) stageSpeech(w http.ResponseWriter, r *http.Request) {
 	}
 	a.synthesize(w, r, tenant, trimmed)
 }
-

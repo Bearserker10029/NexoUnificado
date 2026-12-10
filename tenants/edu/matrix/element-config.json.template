@@ -1,11 +1,11 @@
 {
   "default_server_config": {
     "m.homeserver": {
-      "base_url": "${NEXO_URL}/beta",
-      "server_name": "beta.nexo.local"
+      "base_url": "${NEXO_URL}/edu",
+      "server_name": "edu.nexo.local"
     }
   },
-  "brand": "Nexo · BETA",
+  "brand": "Nexo · Educación",
   "disable_guests": true,
   "disable_custom_urls": true,
   "force_verification": false,

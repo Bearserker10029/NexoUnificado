@@ -16,6 +16,7 @@ import (
 
 type User struct {
 	Sub       string `json:"sub"`
+	Username  string `json:"username,omitempty"`
 	Issuer    string `json:"issuer"`
 	Expires   int64  `json:"expires"`
 	Admin     bool   `json:"admin"`

@@ -1,7 +1,7 @@
 ; Generado por scripts/nexo-tenant.py. No editar a mano.
-[tenant-beta-endpoint](!)
+[tenant-edu-endpoint](!)
 type=endpoint
-context=tenant-beta
+context=tenant-edu
 transport=transport-tls
 disallow=all
 allow=opus,ulaw,alaw
@@ -12,16 +12,16 @@ rtp_symmetric=yes
 dtmf_mode=rfc4733
 media_encryption=sdes
 
-[2001](tenant-beta-endpoint)
+[2001](tenant-edu-endpoint)
 auth=auth-2001
 aors=aor-2001
-callerid="BETA 2001" <2001>
+callerid="EDU 2001" <2001>
 
 [auth-2001]
 type=auth
 auth_type=userpass
 username=2001
-password=${TENANT_BETA_SIP_PASSWORD}
+password=${TENANT_EDU_SIP_PASSWORD}
 
 [aor-2001]
 type=aor
