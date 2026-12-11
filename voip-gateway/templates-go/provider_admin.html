@@ -58,7 +58,7 @@
             </fieldset>
             <button>Guardar</button>
         </form>
-        <p>Al desactivar un servicio, nadie de la empresa lo verá en su menú; al reactivarlo, lo recupera quien ya lo tenía. El cambio se aplica al volver a iniciar sesión.</p>
+        <p>Al desactivar un servicio desaparece del menú de toda la empresa en unos segundos, sin cerrar sesión. Cada persona conserva sus asignaciones.</p>
     </section>
     {{ end }}
     <section>
@@ -73,10 +73,7 @@
                 <label>Apellido <input name="lastName" maxlength="128" required></label>
                 <label>Correo <input type="email" name="email" maxlength="254" required></label>
             </div>
-            <fieldset>
-                <legend>Servicios</legend>
-                {{ range .Services }}<label><input type="checkbox" name="servicio" value="{{ .Key }}" checked> {{ .Label }}</label>{{ end }}
-            </fieldset>
+            <p>Recibe todos los servicios de la empresa; cuáles están activos se decide en «Servicios de {{ .CompanyName }}».</p>
             <button>Crear administrador</button>
         </form>
     </section>
@@ -86,20 +83,9 @@
         {{ range .Admins }}
         <article>
             <h3>{{ .Username }}</h3>
-            <form method="post" action="{{ $.Path }}">
-                <input type="hidden" name="csrf" value="{{ $.CSRF }}">
-                <input type="hidden" name="action" value="services">
-                <input type="hidden" name="empresa" value="{{ $.Selected }}">
-                <input type="hidden" name="user_id" value="{{ .ID }}">
-                <fieldset>
-                    <legend>Servicios</legend>
-                    {{ range .Services }}<label><input type="checkbox" name="servicio" value="{{ .Key }}" {{ if .Enabled }}checked{{ end }}> {{ .Label }}</label>{{ end }}
-                </fieldset>
-                <button>Guardar servicios</button>
-            </form>
         </article>
         {{ end }}
-        <p>Los administradores conservan siempre Asistencia, Capacitación y Asistente IA. Los servicios que la empresa no tiene desplegados no aparecen.</p>
+        <p>Los servicios se activan o desactivan para toda la empresa en «Servicios de {{ .CompanyName }}».</p>
     </section>
 </main>
 </body>

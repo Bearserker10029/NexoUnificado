@@ -68,6 +68,10 @@ class Application extends App implements IBootstrap {
     public function boot(IBootContext $context): void {
         $server = $context->getServerContainer();
         $user = $server->get(IUserSession::class)->getUser();
+        if ($user !== null) {
+            // Oculta del menú lo que el proveedor desactivó, sin cerrar sesión.
+            Util::addScript(self::APP_ID, 'services');
+        }
         if ($user !== null && ($tenant = self::tenantOf($server->get(IGroupManager::class), $user)) !== null) {
             // La vista estándar de Cuentas no permite modificar el UID en el evento de alta.
             // El script solo actúa en el formulario de creación para anteponer el tenant.

@@ -53,24 +53,34 @@ class Gateway {
         return preg_match('/^' . preg_quote($tenant, '/') . '[._-][a-z0-9][a-z0-9._-]{0,58}$/D', $uid) === 1;
     }
 
+    /** @return string[]|null servicios que el proveedor desactivó para la empresa; null si no se pudo saber. */
+    public function disabledServices(string $tenant): ?array {
+        $body = $this->request($tenant, 'disabled_services');
+        $data = $body === null ? null : json_decode($body, true);
+        return is_array($data['disabled'] ?? null) ? $data['disabled'] : null;
+    }
+
     public function call(string $tenant, string $action, array $fields = []): bool {
+        return $this->request($tenant, $action, $fields) !== null;
+    }
+
+    private function request(string $tenant, string $action, array $fields = []): ?string {
         $secret = (string)getenv('NEXO_SYNC_SECRET');
         $url = (string)(getenv('NEXO_SYNC_URL') ?: 'http://voip-gateway:5000/internal/sync');
         if ($secret === '') {
             $this->logger->error('nexo_sync: NEXO_SYNC_SECRET no está definido');
-            return false;
+            return null;
         }
         try {
-            $this->clients->newClient()->post($url, [
+            return (string)$this->clients->newClient()->post($url, [
                 'headers' => ['X-Nexo-Sync-Secret' => $secret],
                 'json' => ['tenant' => $tenant, 'action' => $action] + $fields,
                 'timeout' => 20,
                 'nextcloud' => ['allow_local_address' => true],
-            ]);
-            return true;
+            ])->getBody();
         } catch (\Throwable $e) {
             $this->logger->error('nexo_sync: fallo al sincronizar ' . $action . ' con Keycloak: ' . $e->getMessage());
-            return false;
+            return null;
         }
     }
 }
