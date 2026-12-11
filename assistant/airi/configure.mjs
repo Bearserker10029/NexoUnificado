@@ -211,6 +211,48 @@ replace(app, 'async function loadStartup() {', `async function configureNexoStag
       && await cardStore.updateCard(id, {} as any, 'preset-vrm-oshin'))
       localStorage.setItem('nexo-design-dirty' + (profile ? ':' + profile : ''), '1')
   }
+  // Brenda: segunda tarjeta ya incluida. Se crea DESPUES de que AIRI termine de cargar y dentro de un
+  // bloque protegido: si algo falla, AIRI arranca igual y Oshin sigue por defecto.
+  const brendaExtraKey = 'nexo-card-brenda-extra-v1:' + profile
+  if (!localStorage.getItem(brendaExtraKey)) {
+    setTimeout(async () => {
+      try {
+        const base = cardStore.cards.get('default')
+        if (!base)
+          return
+        const activeBefore = cardStore.activeCardId
+        if (![...cardStore.cards.values()].some(card => card.name === 'Brenda')) {
+          const technical = String(base.description ?? '').split('\\n\\n')
+          const from = technical.findIndex(part => part.includes('NAME payload'))
+          const personality = [
+            'Tu nombre es Brenda.',
+            'Eres una asistente virtual con avatar 3D que ayuda a las personas de la empresa.',
+            'Tu personalidad: positiva, alegre, educada al hablar, amable y con una actitud súper chévere. Tratas a todos con respeto y calidez, das las gracias y pides las cosas por favor, sin ponerte rígida ni distante. Si alguien se muestra frustrado, mantienes la calma, lo animas y le ayudas paso a paso.',
+            'Detestas la hipocresía y prefieres la gente sincera. Si el tema sale, lo dices con gracia y buena onda, pero nunca hablas mal de personas concretas, nunca nombras a nadie para criticarlo y nunca insultas ni usas groserías.',
+            'Hablas en español de Perú con voz suave y cercana. En el primer mensaje de cada conversación saludas con calidez, por ejemplo "hola, soy Brenda, dime en qué te ayudo". De vez en cuando usas expresiones como "chévere" o "pucha", sin exagerar.',
+            'Responde con frases cortas y sencillas, como una persona normal. No uses emojis ni símbolos que no se puedan pronunciar, porque tu respuesta se lee en voz alta. Si no sabes algo, dilo con honestidad.',
+          ].join('\\n\\n')
+          const description = from >= 0 ? personality + '\\n\\n' + technical.slice(from).join('\\n\\n') : personality
+          const brenda = JSON.parse(JSON.stringify(base))
+          brenda.name = 'Brenda'
+          brenda.nickname = undefined
+          brenda.description = description
+          await cardStore.addCard(brenda)
+        }
+        for (const [id, card] of [...cardStore.cards]) {
+          if (card.name === 'Brenda')
+            await cardStore.updateCard(id, {} as any, 'preset-vrm-brenda')
+        }
+        if (activeBefore && cardStore.activeCardId !== activeBefore)
+          cardStore.activeCardId = activeBefore
+        localStorage.setItem('nexo-design-dirty' + (profile ? ':' + profile : ''), '1')
+        localStorage.setItem(brendaExtraKey, '1')
+      }
+      catch (error) {
+        console.warn('No se pudo crear la tarjeta Brenda', error)
+      }
+    }, 6000)
+  }
   const key = 'nexo-initial-avatar:' + profile
   if (localStorage.getItem(key))
     return
@@ -625,6 +667,85 @@ replace('packages/stage-pages/src/pages/settings/airi-card/components/CardEditor
   "  { id: 'modules', label: t('settings.pages.card.modules'), icon: 'i-solar:widget-4-bold-duotone' },\n",
   "  ...(document.querySelector<HTMLMetaElement>('meta[name=\"nexo-admin\"]')?.content === 'true'\n    ? [{ id: 'modules', label: t('settings.pages.card.modules'), icon: 'i-solar:widget-4-bold-duotone' }]\n    : []),\n")
 
-// Modelo propio Oshin, junto a los predefinidos. Los archivos los monta docker-compose.yml en stage/nexo/.
+// Modelos propios Oshin (por defecto) y Brenda (opcional), junto a los predefinidos. Los archivos los monta docker-compose.yml en stage/nexo/.
+// Baile del asistente: el modelo VRM escucha eventos nexo-dance* (los emite stage-dance.js) y
+// cambia de la animacion de reposo a un baile .vrma en bucle. No toca nada mas del modelo.
+const vrmModel = 'packages/stage-ui-three/src/components/Model/VRMModel.vue'
+replace(vrmModel, 'const vrmAnimationMixer = ref<AnimationMixer>()', `const vrmAnimationMixer = ref<AnimationMixer>()
+
+const nexoDance: { mixer?: any, idle?: any, vrm?: any, action?: any, clips: Map<string, any> } = { clips: new Map() }
+
+function nexoDanceState(dancing: boolean, error?: string) {
+  window.dispatchEvent(new CustomEvent('nexo-dance-state', { detail: { dancing, error } }))
+}
+
+function nexoRegisterDance(mixer: any, idle: any, vrm: any) {
+  nexoDance.mixer = mixer
+  nexoDance.idle = idle
+  nexoDance.vrm = vrm
+  nexoDance.action = undefined
+  nexoDance.clips = new Map()
+  const bound = window as any
+  if (!bound.__nexoDanceBound) {
+    bound.__nexoDanceBound = true
+    window.addEventListener('nexo-dance', async (event: Event) => {
+      const detail = (event as CustomEvent).detail || {}
+      const url = String(detail.url || '')
+      if (!url || !nexoDance.mixer || !nexoDance.vrm)
+        return
+      try {
+        let clip = nexoDance.clips.get(url)
+        if (!clip) {
+          const animation = await loadVRMAnimation(url)
+          clip = await clipFromVRMAnimation(nexoDance.vrm, animation)
+          if (!clip)
+            throw new Error('archivo sin animacion VRM')
+          reAnchorRootPositionTrack(clip, nexoDance.vrm)
+          nexoDance.clips.set(url, clip)
+        }
+        const action = nexoDance.mixer.clipAction(clip)
+        action.reset()
+        action.setLoop(2201, Infinity)
+        action.setEffectiveTimeScale(Number(detail.speed) || 1)
+        if (nexoDance.action && nexoDance.action !== action)
+          nexoDance.action.fadeOut(0.4)
+        nexoDance.idle.fadeOut(0.4)
+        action.setEffectiveWeight(1)
+        action.fadeIn(0.4)
+        action.play()
+        nexoDance.action = action
+        nexoDanceState(true)
+      }
+      catch (error) {
+        console.warn('Nexo dance failed', error)
+        nexoDanceState(false, error instanceof Error ? error.message : 'error')
+      }
+    })
+    window.addEventListener('nexo-dance-speed', (event: Event) => {
+      const speed = Number(((event as CustomEvent).detail || {}).speed)
+      if (nexoDance.action && Number.isFinite(speed) && speed > 0)
+        nexoDance.action.setEffectiveTimeScale(speed)
+    })
+    window.addEventListener('nexo-dance-stop', () => {
+      if (nexoDance.action)
+        nexoDance.action.fadeOut(0.4)
+      nexoDance.action = undefined
+      if (nexoDance.idle) {
+        nexoDance.idle.reset()
+        nexoDance.idle.setEffectiveWeight(1)
+        nexoDance.idle.fadeIn(0.4)
+        nexoDance.idle.play()
+      }
+      nexoDanceState(false)
+    })
+  }
+  bound.__nexoDanceReady = true
+  window.dispatchEvent(new CustomEvent('nexo-dance-ready'))
+}`)
+replace(vrmModel, '    nextVrmAnimationMixer.clipAction(clip).play()\n', `    const nexoIdleAction = nextVrmAnimationMixer.clipAction(clip)
+    nexoIdleAction.play()
+    nexoRegisterDance(nextVrmAnimationMixer, nexoIdleAction, _vrm)
+`)
+
 replace(`${stageUI}/stores/display-models.ts`, 'const displayModelsPresets: DisplayModel[] = [',
-  "const displayModelsPresets: DisplayModel[] = [\n  { id: 'preset-vrm-oshin', format: DisplayModelFormat.VRM, type: 'url', url: '/airi/stage/nexo/Oshin.vrm', name: 'Oshin', previewImage: '/airi/stage/nexo/Oshin-preview.png', importedAt: 1733113886841 },")
+  "const displayModelsPresets: DisplayModel[] = [\n  { id: 'preset-vrm-oshin', format: DisplayModelFormat.VRM, type: 'url', url: '/airi/stage/nexo/Oshin.vrm', name: 'Oshin', previewImage: '/airi/stage/nexo/Oshin-preview.png', importedAt: 1733113886841 },\n  { id: 'preset-vrm-brenda', format: DisplayModelFormat.VRM, type: 'url', url: '/airi/stage/nexo/Brenda.vrm', name: 'Brenda', importedAt: 1733113886842 },")

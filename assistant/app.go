@@ -584,6 +584,8 @@ func (a *App) stageIndex(w http.ResponseWriter, r *http.Request) {
 		// Capa que muestra las propuestas de archivo del asistente para aprobarlas.
 		metas += `<script src="` + prefix + `/assets/stage-files.js" defer></script>`
 	}
+	// Boton flotante para que el modelo VRM baile con musica (stage-dance.js).
+	metas += `<script src="` + prefix + `/assets/stage-dance.js" defer></script>`
 	html := strings.Replace(string(raw), "<head>", "<head>"+metas, 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", stageCSP(raw))
@@ -1286,6 +1288,15 @@ func (a *App) stageChat(w http.ResponseWriter, r *http.Request) {
 		start = len(rawMessages) - 12
 	}
 	history := make([]Message, 0, len(rawMessages)-start)
+	// La tarjeta activa de AIRI llega como mensaje de sistema: si es Brenda, se usa su texto.
+	brendaCard := false
+	for _, raw := range rawMessages {
+		if message := raw.(map[string]any); stringValue(message["role"]) == "system" {
+			if text, ok := message["content"].(string); ok && strings.Contains(text, "Tu nombre es Brenda") {
+				brendaCard = true
+			}
+		}
+	}
 	for _, raw := range rawMessages[start:] {
 		message := raw.(map[string]any)
 		role := stringValue(message["role"])
@@ -1336,6 +1347,9 @@ func (a *App) stageChat(w http.ResponseWriter, r *http.Request) {
 			contextText += "\n\n"
 		}
 		contextText += a.fileInstructions()
+	}
+	if brendaCard {
+		contextText = personaBrendaMarker + contextText
 	}
 	answer, err := provider.Reply(r.Context(), trimmed, contextText)
 	if err != nil {

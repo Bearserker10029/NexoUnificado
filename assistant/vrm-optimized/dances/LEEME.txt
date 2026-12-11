@@ -1,0 +1,10 @@
+Bailes del asistente (formato VRM Animation, .vrma)
+
+Coloca aqui los archivos con estos nombres exactos:
+  baile1.vrma, baile2.vrma, ... hasta baile8.vrma
+
+Despues reinicia el asistente (docker compose up -d assistant). El boton de baile
+(esquina inferior izquierda del asistente) los lista como "Baile 1", "Baile 2"...
+Tambien se puede cargar un .vrma desde el propio boton sin copiarlo aqui.
+
+Respeta la licencia de cada archivo y da credito al autor en el informe.

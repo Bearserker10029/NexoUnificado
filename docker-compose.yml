@@ -159,6 +159,10 @@ services:
       # Oshin, modelo propio (preset-vrm-oshin) y personaje por defecto del asistente.
       - ./assistant/vrm-optimized/Oshin.vrm:/app/stage/nexo/Oshin.vrm:ro
       - ./assistant/vrm-optimized/Oshin-preview.png:/app/stage/nexo/Oshin-preview.png:ro
+      # Brenda, modelo propio (preset-vrm-brenda) y personaje por defecto actual.
+      - ./assistant/vrm-optimized/Brenda.vrm:/app/stage/nexo/Brenda.vrm:ro
+      # Bailes (.vrma) del asistente: baile1.vrma ... baile8.vrma (ver assistant/vrm-optimized/dances/LEEME.txt).
+      - ./assistant/vrm-optimized/dances:/app/stage/nexo/dances:ro
     security_opt: [ "no-new-privileges:true" ]
     healthcheck:
       test: [ "CMD", "/app/assistant", "--healthcheck" ]
@@ -751,6 +755,7 @@ services:
       - ./nextcloud/poblar-menu-entrypoint.sh:/poblar-menu-entrypoint.sh:ro
       - ./nextcloud/external-icons:/nexo-icons:ro
       - ./nextcloud/apps/nexo_workspace:/var/www/html/custom_apps/nexo_workspace:ro
+      - ./nextcloud/branding:/nexo-branding:ro
     entrypoint: [ "/bin/sh", "/poblar-menu-entrypoint.sh" ]
     networks: [ srv ]
 

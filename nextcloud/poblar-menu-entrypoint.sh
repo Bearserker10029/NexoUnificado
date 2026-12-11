@@ -192,6 +192,23 @@ fi
 # login OIDC.
 occ config:app:set core defaultpage --value="/docs/workspace/"
 
+# Presentacion: sin archivos ni evento de ejemplo para usuarios nuevos, marca
+# Nexo y un panel de inicio util. Todo es tolerante a fallos: si algun ajuste
+# no existe en esta version de Nextcloud solo se avisa y el resto sigue.
+echo "Ajustando la presentacion (marca, contenido de ejemplo y panel de inicio)..."
+occ config:system:set skeletondirectory --value="" || echo "AVISO: no se pudo vaciar skeletondirectory." >&2
+occ config:app:set dav create_example_event --type=boolean --value=false || true
+occ config:app:set dav create_example_contact --type=boolean --value=false || true
+# Solo afecta a usuarios sin un panel guardado; los que ya lo cambiaron lo conservan.
+occ config:app:set dashboard layout --value="calendar,deck,activity" || true
+occ theming:config name "Nexo Unificado" || echo "AVISO: no se pudo fijar el nombre." >&2
+occ theming:config slogan "Comunicaciones unificadas para tu empresa" || true
+occ theming:config primary_color "#1B6FE0" || occ theming:config color "#1B6FE0" || true
+if [ -f /nexo-branding/fondo.png ]; then
+  occ theming:config background /nexo-branding/fondo.png || echo "AVISO: no se pudo aplicar el fondo de Nexo." >&2
+fi
+
+
 if [ "${NEXO_MULTIEMPRESA:-}" != "1" ]; then
   echo "Menu unificado poblado (Telefonía, Videoconferencia, Chat, Monitoreo, Asistente IA, Espacio de trabajo, Asistencia)."
   echo "Monitoreo queda restringido al grupo 'admin'. Para reasignar grupos sin"

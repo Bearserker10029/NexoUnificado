@@ -106,9 +106,9 @@ body {
 }
 
 .tabstrip:empty::after {
-  content: "Abre una aplicacion desde el menu de Nextcloud.";
-  color: var(--fg-dim);
-  font-size: 12px;
+  content: "Abre una aplicaci\00F3n desde el men\00FA  de Nextcloud (la rejilla de arriba).";
+  color: var(--fg);
+  font-size: 13px;
   align-self: center;
   padding-left: 6px;
 }
