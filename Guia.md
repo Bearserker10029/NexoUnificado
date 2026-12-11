@@ -8,7 +8,7 @@ comandos en **PowerShell**, desde la raíz del repositorio, donde se encuentra
 
 - Docker Desktop para Windows con WSL2, instalado y en ejecución.
 - Git para obtener el repositorio.
-- Puertos libres: `8081` y `8443` TCP; `10000–10002` y `20000–20199` UDP.
+- Puertos libres: `8081` y `8443` TCP; `10000–10002` y `20000–20019` UDP.
 - No detener Docker Desktop mientras se estén levantando los servicios.
 
 Comprueba que Docker responde antes de continuar:
@@ -132,7 +132,7 @@ PowerShell **como administrador**:
 ```powershell
 netsh advfirewall firewall add rule name="Nexo HTTPS" dir=in action=allow protocol=TCP localport=8443 profile=any
 netsh advfirewall firewall add rule name="Nexo JVB" dir=in action=allow protocol=UDP localport=10000-10002 profile=any
-netsh advfirewall firewall add rule name="Nexo WebRTC" dir=in action=allow protocol=UDP localport=20000-20199 profile=any
+netsh advfirewall firewall add rule name="Nexo WebRTC" dir=in action=allow protocol=UDP localport=20000-20019 profile=any
 ```
 
 Los demás equipos deben usar la IP configurada en `NEXO_HOST`; no uses

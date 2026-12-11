@@ -48,11 +48,27 @@ cuenta existente nunca se modifica al intentar crearla de nuevo.
 Para cambiar los servicios de un administrador, márcalos y pulsa **Guardar
 servicios**. Se aplican en su siguiente inicio de sesión.
 
+## Activar o desactivar servicios de una empresa
+
+1. Elige la empresa.
+2. En **Servicios de <empresa>**, desmarca Chat, Telefonía o Videoconferencia y
+   pulsa **Guardar**.
+
+Nadie de la empresa verá el servicio desactivado en su menú. Quienes lo tenían
+pasan al grupo `<empresa>-pausado-<servicio>` de Keycloak y lo recuperan al
+volver a marcarlo. Mientras esté desactivado, las altas nuevas quedan en esa
+reserva.
+
+El cambio se aplica cuando cada persona vuelve a iniciar sesión; las sesiones
+abiertas conservan el acceso hasta entonces. Desactivar Chat lo quita del menú,
+pero no apaga su servidor.
+
 ## Límites
 
 - Solo ofrece servicios desplegados para la empresa en `tenants/registry.json`.
-- Activar un servicio nuevo o crear una empresa sigue requiriendo editar el
-  registro, `python scripts/nexo-tenant.py render` y `docker compose up -d --build`.
+- Capacitación, Aula y Asistente IA no se pueden desactivar desde el panel.
+- Añadir un servicio que la empresa no tiene, o crear una empresa, sigue
+  requiriendo editar el registro, `python scripts/nexo-tenant.py render` y `docker compose up -d --build`.
 - Los administradores conservan siempre Asistencia, Capacitación y Asistente IA.
 - No gestiona usuarios normales: eso lo hace cada administrador de empresa.
 

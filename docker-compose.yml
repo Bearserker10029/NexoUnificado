@@ -54,7 +54,7 @@ services:
       VOIP_AMI_USER: ${VOIP_AMI_USER:-voip_gateway}
       VOIP_AMI_SECRET: ${VOIP_AMI_SECRET:?Define VOIP_AMI_SECRET en .env}
     ports:
-      - "20000-20199:20000-20199/udp"
+      - "20000-20019:20000-20019/udp"
     volumes:
       - ./asterisk/nexo-entrypoint.sh:/usr/local/bin/nexo-entrypoint.sh:ro
       - ./asterisk/pjsip.conf.template:/etc/asterisk/pjsip.conf.template:ro

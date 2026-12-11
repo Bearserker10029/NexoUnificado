@@ -11,7 +11,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 
 FROM alpine:3.23
 RUN apk upgrade --no-cache \
-    && apk add --no-cache ca-certificates \
+    && apk add --no-cache ca-certificates tzdata \
     && addgroup -g 10001 -S nexo \
     && adduser -u 10001 -S -G nexo -H -s /sbin/nologin nexo \
     && mkdir -p /data && chown 10001:10001 /data

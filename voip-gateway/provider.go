@@ -17,7 +17,8 @@ import (
 )
 
 // Panel del proveedor: crea el administrador de una empresa y le habilita los
-// servicios ya desplegados. No toca contenedores ni tenants/registry.json.
+// servicios ya desplegados. También activa o desactiva servicios por empresa
+// (pause.go). No toca contenedores ni tenants/registry.json.
 
 const (
 	providerPath  = "/voip-sso/proveedor/"
@@ -59,6 +60,7 @@ type providerView struct {
 	Selected    string
 	CompanyName string
 	Services    []serviceOption
+	Company     []serviceOption
 	Admins      []providerAdmin
 	CSRF        string
 	Path        string
@@ -195,8 +197,12 @@ func createCompanyAdmin(ctx context.Context, realm kcRealm, tenant string, admin
 	}
 	groupIDs := []string{adminsID}
 	names := []string{tenant + "-todos"}
+	paused, err := realm.pausedServices(ctx, tenant)
+	if err != nil {
+		return err
+	}
 	for _, service := range admin.Services {
-		names = append(names, tenant+"-servicio-"+service)
+		names = append(names, serviceGroupName(tenant, service, paused))
 	}
 	for _, name := range names {
 		id, err := realm.groupID(ctx, name, true)
@@ -257,7 +263,7 @@ func companyAdmins(ctx context.Context, realm kcRealm, tenant string, data Tenan
 			member[group.Name] = true
 		}
 		admins = append(admins, providerAdmin{ID: user.ID, Username: user.Username,
-			Services: serviceOptions(data, func(key string) bool { return member[tenant+"-servicio-"+key] })})
+			Services: serviceOptions(data, func(key string) bool { return member[tenant+"-servicio-"+key] || member[tenant+"-pausado-"+key] })})
 	}
 	return admins, nil
 }
@@ -272,12 +278,16 @@ func updateAdminServices(ctx context.Context, realm kcRealm, tenant string, data
 	if index < 0 {
 		return errors.New("la cuenta no es administradora de la empresa")
 	}
+	paused, err := realm.pausedServices(ctx, tenant)
+	if err != nil {
+		return err
+	}
 	for _, option := range admins[index].Services {
 		want := slices.Contains(wanted, option.Key)
 		if want == option.Enabled {
 			continue
 		}
-		groupID, err := realm.groupID(ctx, tenant+"-servicio-"+option.Key, true)
+		groupID, err := realm.groupID(ctx, serviceGroupName(tenant, option.Key, paused), true)
 		if err != nil {
 			return err
 		}
@@ -387,6 +397,11 @@ func (a *App) providerAdminPanel(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		switch r.PostFormValue("action") {
+		case "company":
+			if err = updateCompanyServices(ctx, realm, tenant, data, services); err == nil {
+				view.Message = "Servicios de la empresa actualizados. Cada persona verá el cambio cuando vuelva a iniciar sesión."
+				log.Printf("proveedor: %s cambió los servicios de la empresa %s", identity.Username, tenant)
+			}
 		case "create":
 			err = a.providerCreate(ctx, r, realm, tenant, services, &view)
 		case "services":
@@ -419,6 +434,12 @@ func (a *App) providerAdminPanel(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	view.Admins = admins
+	paused, err := realm.pausedServices(ctx, tenant)
+	if err != nil {
+		log.Printf("proveedor: no se pudo leer los servicios de %s: %v", tenant, err)
+	} else {
+		view.Company = companyServiceOptions(data, paused)
+	}
 	a.render(w, "provider_admin.html", status, view)
 }
 

@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -470,6 +471,18 @@ func (a *App) companyAdmin(w http.ResponseWriter, r *http.Request) {
 				abort(w, http.StatusForbidden, "Solo se pueden asignar áreas y servicios de esta empresa.")
 				return
 			}
+			if service, ok := strings.CutPrefix(group.Name, tenant+"-servicio-"); ok {
+				realm := kcRealm{kc: a.kc, token: token, path: realmPath}
+				paused, err := realm.pausedServices(ctx, tenant)
+				if err != nil {
+					a.companyError(w, r, session, err, action, path, loginURL)
+					return
+				}
+				if paused[service] {
+					abort(w, http.StatusForbidden, "El proveedor tiene desactivado ese servicio para la empresa.")
+					return
+				}
+			}
 			if _, err := call(ctx, http.MethodPut, "/users/"+url.PathEscape(userID)+"/groups/"+url.PathEscape(groupID), map[string]any{}); err != nil {
 				a.companyError(w, r, session, err, action, path, loginURL)
 				return
@@ -650,9 +663,33 @@ func (a *App) internalSync(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil, nil
 	}
+	// pausedService indica si el grupo es de un servicio que el proveedor desactivó.
+	pausedService := func(name string) (string, bool, error) {
+		service, ok := strings.CutPrefix(name, tenant+"-servicio-")
+		if !ok || !slices.Contains(pausableServices, service) {
+			return "", false, nil
+		}
+		raw, err := call(http.MethodGet, "/groups?"+url.Values{"search": {tenant + "-pausado-" + service}}.Encode(), nil)
+		if err != nil {
+			return "", false, err
+		}
+		var groups []kcGroup
+		if err := json.Unmarshal(raw, &groups); err != nil {
+			return "", false, err
+		}
+		reserve := tenant + "-pausado-" + service
+		return reserve, slices.ContainsFunc(groups, func(g kcGroup) bool { return g.Name == reserve }), nil
+	}
 	ensureGroup := func(name string) (*kcGroup, error) {
 		if !syncGroupAllowed(tenantData, tenant, name) {
 			return nil, &permissionError{Message: "Grupo no permitido para esta empresa"}
+		}
+		reserve, paused, err := pausedService(name)
+		if err != nil {
+			return nil, err
+		}
+		if paused {
+			name = reserve
 		}
 		group, err := findGroup(name)
 		if err != nil {
@@ -775,6 +812,19 @@ func (a *App) internalSync(w http.ResponseWriter, r *http.Request) {
 	userID := valueString(user, "id")
 	switch action {
 	case "set_membership":
+		// Con el servicio desactivado, Nextcloud retira el grupo al iniciar
+		// sesión: no debe borrar la reserva de quién lo tenía.
+		if !truthy(data["member"]) {
+			_, paused, err := pausedService(valueString(data, "group"))
+			if err != nil {
+				writeError(w, http.StatusServiceUnavailable, "Keycloak no está disponible temporalmente")
+				return
+			}
+			if paused {
+				writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+				return
+			}
+		}
 		group, err := ensureGroup(valueString(data, "group"))
 		if err != nil {
 			if _, ok := err.(*permissionError); ok {

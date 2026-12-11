@@ -45,6 +45,22 @@
             <button>Ver empresa</button>
         </form>
     </section>
+    {{ if .Company }}
+    <section>
+        <h2>Servicios de {{ .CompanyName }}</h2>
+        <form method="post" action="{{ .Path }}">
+            <input type="hidden" name="csrf" value="{{ .CSRF }}">
+            <input type="hidden" name="action" value="company">
+            <input type="hidden" name="empresa" value="{{ .Selected }}">
+            <fieldset>
+                <legend>Activos para toda la empresa</legend>
+                {{ range .Company }}<label><input type="checkbox" name="servicio" value="{{ .Key }}" {{ if .Enabled }}checked{{ end }}> {{ .Label }}</label>{{ end }}
+            </fieldset>
+            <button>Guardar</button>
+        </form>
+        <p>Al desactivar un servicio, nadie de la empresa lo verá en su menú; al reactivarlo, lo recupera quien ya lo tenía. El cambio se aplica al volver a iniciar sesión.</p>
+    </section>
+    {{ end }}
     <section>
         <h2>Crear administrador de {{ .CompanyName }}</h2>
         <form method="post" action="{{ .Path }}">

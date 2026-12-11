@@ -24,7 +24,7 @@ Enfocado en micro y pequeñas empresas (MYPES) y en preparación para la Xpostem
 ## Requisitos
 
 - Docker Desktop con WSL2 (Docker Engine y Docker Compose v2 o superior).
-- Puertos libres: `8081` y `8443` TCP, `10000–10002` y `20000–20199` UDP.
+- Puertos libres: `8081` y `8443` TCP, `10000–10002` y `20000–20019` UDP.
 - Los servicios web no publican puertos independientes: todo pasa por Nginx.
 - Para entrar desde otros equipos, el runtime de contenedores debe publicar `8443`
   en todas las interfaces (no solo en `localhost`); Docker Desktop lo hace por
