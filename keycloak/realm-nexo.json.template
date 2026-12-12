@@ -2,6 +2,7 @@
   "realm": "nexo",
   "enabled": true,
   "displayName": "Nexo Unificado",
+  "accessTokenLifespan": 3600,
   "ssoSessionIdleTimeout": 28800,
   "ssoSessionMaxLifespan": 86400,
   "sslRequired": "external",

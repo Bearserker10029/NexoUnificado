@@ -2,6 +2,7 @@
   "realm": "nexo-acme",
   "enabled": true,
   "displayName": "ACME",
+  "accessTokenLifespan": 3600,
   "ssoSessionIdleTimeout": 28800,
   "ssoSessionMaxLifespan": 86400,
   "sslRequired": "external",

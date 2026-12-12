@@ -85,12 +85,12 @@ echo "Cliente voip creado/actualizado."
 # Aplica el tema heredado también a los realms ya persistidos (import-realm no los sobrescribe).
 # La sesion SSO se alinea con la de Nextcloud: por defecto Keycloak la cerraba a
 # los 30 minutos y Element/Telefonia volvian a pedir credenciales.
-kcadm update realms/nexo -s loginTheme=nexo -s ssoSessionIdleTimeout=28800 -s ssoSessionMaxLifespan=86400
+kcadm update realms/nexo -s loginTheme=nexo -s accessTokenLifespan=3600 -s ssoSessionIdleTimeout=28800 -s ssoSessionMaxLifespan=86400
 
 # Realms de empresa (nexo-<empresa>): los realms ya persistidos conservan la IP con
 # la que se importaron, asi que se actualizan sus clientes igual que los del realm base.
 for REALM in $(kcadm get realms --fields realm --format csv --noquotes | tr -d '\r' | grep '^nexo-' || true); do
-  kcadm update "realms/$REALM" -s loginTheme=nexo -s ssoSessionIdleTimeout=28800 -s ssoSessionMaxLifespan=86400
+  kcadm update "realms/$REALM" -s loginTheme=nexo -s accessTokenLifespan=3600 -s ssoSessionIdleTimeout=28800 -s ssoSessionMaxLifespan=86400
   TENANT="${REALM#nexo-}"
   update_tenant_client() {
     CID=$(kcadm get clients -r "$REALM" -q "clientId=$1" --fields id --format csv --noquotes | tr -d '\r')

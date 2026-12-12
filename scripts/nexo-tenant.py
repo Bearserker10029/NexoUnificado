@@ -328,7 +328,7 @@ def render_keycloak(tenant: dict) -> None:
             "webOrigins": ["${NEXO_URL}"], "attributes": {"post.logout.redirect.uris": "+"}
         })
     realm = {"realm": f"nexo-{name}", "enabled": True, "displayName": tenant["display_name"],
-             "ssoSessionIdleTimeout": 28800, "ssoSessionMaxLifespan": 86400,
+             "accessTokenLifespan": 3600, "ssoSessionIdleTimeout": 28800, "ssoSessionMaxLifespan": 86400,
              "sslRequired": "external", "registrationAllowed": False, "loginWithEmailAllowed": True,
              "loginTheme": "nexo", "otpPolicyType": "totp", "otpPolicyAlgorithm": "HmacSHA1",
              "otpPolicyDigits": 6, "otpPolicyPeriod": 30,
