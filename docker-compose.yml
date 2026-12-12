@@ -236,6 +236,11 @@ services:
     restart: unless-stopped
     volumes:
       - pocket_tts_models:/models
+      - ./pocket-tts/voces:/voces:ro
+    environment:
+      TTS_VOICE_FILE: /voces/Voz-Oshin-15s.wav
+      # Solo se usa para descargar los pesos con clonacion; despues quedan en el volumen.
+      HF_TOKEN: ${HF_TOKEN:-}
     healthcheck:
       test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)" ]
       interval: 15s

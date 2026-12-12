@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Kent Lin, Luis Quillas, Jeniffer Castillo
 # SPDX-License-Identifier: Apache-2.0
+import hashlib
 import io
 import os
 from contextlib import asynccontextmanager
@@ -8,7 +9,7 @@ from threading import Lock
 import numpy as np
 import torch
 from fastapi import FastAPI, HTTPException, Response
-from pocket_tts import TTSModel
+from pocket_tts import TTSModel, export_model_state
 from pydantic import BaseModel, Field
 from scipy.io import wavfile
 
@@ -20,7 +21,28 @@ async def lifespan(app):
     torch.set_num_threads(int(os.environ.get('TTS_THREADS', '2')))
     model = TTSModel.load_model(language="spanish")
     app.state.model = model
-    app.state.voice = model.get_state_for_audio_prompt("lola")
+    # Voz propia: un WAV corto (10-15 s) montado en TTS_VOICE_FILE. Si no existe, voz Lola.
+    voice_file = os.environ.get('TTS_VOICE_FILE', '')
+    voice = None
+    if voice_file and os.path.isfile(voice_file):
+        # La voz clonada se exporta una vez a .safetensors (en el volumen de modelos) y los
+        # siguientes arranques la cargan al instante. La clave es el contenido del WAV.
+        with open(voice_file, 'rb') as source:
+            digest = hashlib.sha256(source.read()).hexdigest()[:16]
+        cached = os.path.join(os.environ.get('HF_HOME', '/models'), f'voz-{digest}.safetensors')
+        try:
+            if os.path.isfile(cached):
+                voice = model.get_state_for_audio_prompt(cached)
+            else:
+                voice = model.get_state_for_audio_prompt(voice_file, truncate=True)
+                try:
+                    export_model_state(voice, cached)
+                except OSError as error:
+                    print(f'No se pudo guardar la voz exportada: {error}', flush=True)
+        except ValueError as error:
+            # Los pesos publicos sin clonacion solo admiten las voces del catalogo.
+            print(f'No se pudo clonar {voice_file}: {error}', flush=True)
+    app.state.voice = voice if voice is not None else model.get_state_for_audio_prompt("lola")
     yield
 
 
