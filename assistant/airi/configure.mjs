@@ -694,6 +694,38 @@ replace('packages/stage-pages/src/pages/settings/airi-card/components/CardEditor
   "  ...(document.querySelector<HTMLMetaElement>('meta[name=\"nexo-admin\"]')?.content === 'true'\n    ? [{ id: 'modules', label: t('settings.pages.card.modules'), icon: 'i-solar:widget-4-bold-duotone' }]\n    : []),\n")
 
 // Modelos propios Oshin (por defecto) y Brenda (opcional), junto a los predefinidos. Los archivos los monta docker-compose.yml en stage/nexo/.
+// Menu de ajustes del celular: "Audicion" y "Todos los ajustes" llevan a pantallas que solo abre el
+// administrador de la empresa (el guardia de rutas las bloquea), asi que se ocultan al resto.
+const mobileDrawer = 'packages/stage-layouts/src/components/Layouts/mobile-settings-drawer.vue'
+replace(mobileDrawer, 'const settingsOpen = shallowRef(false)\n', `const settingsOpen = shallowRef(false)
+const nexoIsAdmin = document.querySelector<HTMLMetaElement>('meta[name="nexo-admin"]')?.content === 'true'
+`)
+replace(mobileDrawer, `          <div :class="['mx-4 border-t border-neutral-100 dark:border-neutral-700/50']" />
+          <!-- Hearing details live in settings, so the composer keeps only the voice input mode. -->
+          <RouterLink
+            to="/settings/modules/hearing"`, `          <div v-if="nexoIsAdmin" :class="['mx-4 border-t border-neutral-100 dark:border-neutral-700/50']" />
+          <!-- Hearing details live in settings, so the composer keeps only the voice input mode. -->
+          <RouterLink
+            v-if="nexoIsAdmin"
+            to="/settings/modules/hearing"`)
+replace(mobileDrawer, `          <RouterLink
+            to="/settings"
+            :class="[`, `          <RouterLink
+            v-if="nexoIsAdmin"
+            to="/settings"
+            :class="[`)
+replace(mobileDrawer, `          </RouterLink>
+          <div :class="['mx-4 border-t border-neutral-100 dark:border-neutral-700/50']" />
+          <GhostButton
+            block size="unset"
+            :class="['mobile-tool-row min-h-13 rounded-none px-4 py-3']"
+            @click="openPanel('about')"`, `          </RouterLink>
+          <div v-if="nexoIsAdmin" :class="['mx-4 border-t border-neutral-100 dark:border-neutral-700/50']" />
+          <GhostButton
+            block size="unset"
+            :class="['mobile-tool-row min-h-13 rounded-none px-4 py-3']"
+            @click="openPanel('about')"`)
+
 // Baile del asistente: el modelo VRM escucha eventos nexo-dance* (los emite stage-dance.js) y
 // cambia de la animacion de reposo a un baile .vrma en bucle. No toca nada mas del modelo.
 const vrmModel = 'packages/stage-ui-three/src/components/Model/VRMModel.vue'
