@@ -145,7 +145,8 @@ class Alliances {
                 return $tenant;
             }
         }
-        return null;
+        // La cuenta del asistente no pertenece a grupos: se reconoce por su nombre.
+        return Gateway::tenantOfServiceAccount($uid);
     }
 
     public function isMemberOfActiveAlliance(string $uid, string $gid): bool {

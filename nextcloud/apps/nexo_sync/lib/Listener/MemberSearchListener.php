@@ -70,7 +70,7 @@ class MemberSearchListener implements IEventListener {
 				return $tenant;
 			}
 		}
-		return null;
+		return \OCA\NexoSync\Service\Gateway::tenantOfServiceAccount($uid);
 	}
 
 	private function tenantOfGroup(string $gid): ?string {
