@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/cipher"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -136,6 +137,8 @@ type fileTokenStore struct {
 	max     int
 	seq     uint64
 	now     func() time.Time
+	path    string
+	aead    cipher.AEAD
 }
 
 func newFileTokenStore(max int) *fileTokenStore {
@@ -164,6 +167,7 @@ func (s *fileTokenStore) put(sid, token string, expires time.Time, issuer string
 	}
 	s.seq++
 	s.entries[sid] = fileToken{Token: token, Expires: expires, Issuer: issuer, seq: s.seq}
+	s.persistLocked()
 }
 
 func (s *fileTokenStore) get(sid string) (fileToken, bool) {

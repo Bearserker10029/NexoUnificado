@@ -86,6 +86,7 @@ func newApp(config *Config) (*App, error) {
 		tickets:        newSpeechTickets(config.SessionSecret),
 		templates:      templates,
 	}
+	app.fileTokens.enablePersistence(filepath.Join(filepath.Dir(config.ConfigPath), "file-tokens.enc"), config.SessionSecret)
 	app.jwks = newJWKSCache(app.oidcClient)
 	if client, ok := app.nextcloud.(*NextcloudClient); ok && client.Enabled() && config.AIFilesPassword != "" {
 		client.filesPassword = config.AIFilesPassword
