@@ -213,14 +213,16 @@ replace(app, 'async function loadStartup() {', `async function configureNexoStag
   }
   // Brenda: segunda tarjeta ya incluida. Se crea DESPUES de que AIRI termine de cargar y dentro de un
   // bloque protegido: si algo falla, AIRI arranca igual y Oshin sigue por defecto.
-  const brendaExtraKey = 'nexo-card-brenda-extra-v1:' + profile
-  if (!localStorage.getItem(brendaExtraKey)) {
+  // Se comprueba en cada carga (sin marca de "ya creada"): la restauracion desde Nextcloud puede traer
+  // una copia anterior sin Brenda y una marca local la dejaria desaparecida para siempre.
+  {
     setTimeout(async () => {
       try {
         const base = cardStore.cards.get('default')
         if (!base)
           return
         const activeBefore = cardStore.activeCardId
+        let created = false
         if (![...cardStore.cards.values()].some(card => card.name === 'Brenda')) {
           const technical = String(base.description ?? '').split('\\n\\n')
           const from = technical.findIndex(part => part.includes('NAME payload'))
@@ -238,15 +240,20 @@ replace(app, 'async function loadStartup() {', `async function configureNexoStag
           brenda.nickname = undefined
           brenda.description = description
           await cardStore.addCard(brenda)
+          created = true
         }
+        let changed = false
         for (const [id, card] of [...cardStore.cards]) {
-          if (card.name === 'Brenda')
+          const models = card.extensions?.airi?.avatarModels ?? []
+          if (card.name === 'Brenda' && !models.some(model => model.displayModelId === 'preset-vrm-brenda')) {
             await cardStore.updateCard(id, {} as any, 'preset-vrm-brenda')
+            changed = true
+          }
         }
         if (activeBefore && cardStore.activeCardId !== activeBefore)
           cardStore.activeCardId = activeBefore
-        localStorage.setItem('nexo-design-dirty' + (profile ? ':' + profile : ''), '1')
-        localStorage.setItem(brendaExtraKey, '1')
+        if (created || changed)
+          localStorage.setItem('nexo-design-dirty' + (profile ? ':' + profile : ''), '1')
       }
       catch (error) {
         console.warn('No se pudo crear la tarjeta Brenda', error)

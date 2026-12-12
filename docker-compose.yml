@@ -144,6 +144,7 @@ services:
       AI_FILES_PASSWORD: ${AI_FILES_PASSWORD:-}
       # Edición en vivo de .docx en Collabora (apagada por defecto; ver docs/asistente-ia).
       COLLABORA_LIVE: ${COLLABORA_LIVE:-0}
+      BRENDA_PROMPT_FILE: ${BRENDA_PROMPT_FILE:-}
       COLLABORA_WS_URL: ${COLLABORA_WS_URL:-ws://collabora:9980}
       COLLABORA_INSECURE_TLS: ${COLLABORA_INSECURE_TLS:-0}
       # Lectura de archivos de Nextcloud con el token de Keycloak de cada usuario (vacío = desactivado).
@@ -161,6 +162,8 @@ services:
       - ./assistant/vrm-optimized/Oshin-preview.png:/app/stage/nexo/Oshin-preview.png:ro
       # Brenda, modelo propio (preset-vrm-brenda) y personaje por defecto actual.
       - ./assistant/vrm-optimized/Brenda.vrm:/app/stage/nexo/Brenda.vrm:ro
+      # Texto privado de Brenda (opcional, fuera de git): assistant/personal/brenda.txt
+      - ./assistant/personal:/personal:ro
       # Bailes (.vrma) del asistente: baile1.vrma ... baile8.vrma (ver assistant/vrm-optimized/dances/LEEME.txt).
       - ./assistant/vrm-optimized/dances:/app/stage/nexo/dances:ro
     security_opt: [ "no-new-privileges:true" ]

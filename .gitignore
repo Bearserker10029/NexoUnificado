@@ -27,3 +27,7 @@ nexo-workspace/data/
 
 # Salidas de docker compose: no versionar
 compose-*.log
+
+# Textos personales del asistente (por ejemplo la version privada de Brenda): no versionar
+assistant/personal/*
+!assistant/personal/.gitkeep

@@ -79,3 +79,7 @@ Define `ANTHROPIC_API_KEY` en `.env` y pon `"anthropic"` en `ai_provider` de la 
 - Se fija la versión de Collabora en `docker-compose.yml` porque el protocolo es interno y puede cambiar entre versiones: al actualizarla, repite la captura y las pruebas.
 - Variables: `COLLABORA_LIVE` (0/1), `COLLABORA_WS_URL` (por defecto `ws://collabora:9980`, red interna de Docker) y `COLLABORA_INSECURE_TLS` (solo si usas `wss://` con certificado propio).
 - Para `.md`, `.txt` y `.csv` sigue la edición por WebDAV de arriba (Collabora no los abre).
+
+## Texto privado de Brenda
+
+El texto de Brenda que viaja en el repositorio (`brendaPromptText` en `assistant/providers.go`) es neutro y apto para mostrarse en eventos. Para usar una version propia, sin subirla a git, guardela en `assistant/personal/brenda.txt` y define en el `.env` `BRENDA_PROMPT_FILE=/personal/brenda.txt`. La carpeta `assistant/personal/` esta en `.gitignore` y se monta solo de lectura en el contenedor; si el archivo no existe o esta vacio se usa el texto del repositorio. Aplique el cambio con `docker compose up -d assistant`.
