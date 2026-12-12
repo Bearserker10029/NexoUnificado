@@ -17,12 +17,12 @@ replace(`${root}/src/main.ts`, 'createWebHashHistory()', 'createWebHashHistory(i
 replace(`${root}/src/main.ts`, 'router.beforeEach((to, from) => {\n  if (to.path !== from.path)',
   'router.beforeEach((to, from) => {\n  const nexoAvatarRoutes = [\'/settings/models\', \'/settings/model-library\', \'/settings/airi-card\', \'/settings/scene\', \'/settings/system/general\', \'/settings/system/color-scheme\', \'/settings/characters\']\n  if (to.path.startsWith(\'/settings\') && document.querySelector<HTMLMetaElement>(\'meta[name="nexo-admin"]\')?.content !== \'true\' && !nexoAvatarRoutes.some(route => to.path === route || to.path.startsWith(route + \'/\')))\n    return \'/\'\n  if (to.path !== from.path)')
 
-// El chat tapa parte del personaje: se desplaza 0,4 m en X por defecto (el boton X de la vista lo restablece a ese valor).
-replace('packages/stage-ui-three/src/stores/view-control.ts', "    default: 0,\n    buttonText: 'X',", "    default: 0.4,\n    buttonText: 'X',")
-
 const app = `${root}/src/App.vue`
-// Nexo gates the entry document through Keycloak on every navigation.
-replace(app, "import { usePWAStore } from './stores/pwa'\n\nusePWAStore()\n\n", '')
+// Nexo gates the entry document through Keycloak on every navigation: the build sets
+// TARGET_HUGGINGFACE_SPACE, which disables the PWA plugin and the service worker registration.
+// Sin el plugin PWA no existe el modulo virtual 'virtual:pwa-register': se sustituye por un registro vacio
+// (la tienda PWA no lo llama con ese destino) para que el build resuelva el import.
+replace(`${root}/src/modules/pwa.ts`, "export { registerSW } from 'virtual:pwa-register'", 'export function registerSW(_options?: any) {\n  return async (_reloadPage?: boolean) => {}\n}')
 replace(app, "import { useSettings, useSettingsAudioDevice }",
   "import { useProviderConfigStore } from '@proj-airi/stage-ui/stores/providers/config'\nimport { useSettings, useSettingsAudioDevice }")
 replace(app, 'import { computed, onMounted,', 'import { computed, nextTick, onMounted,')
@@ -33,18 +33,18 @@ const providerConfig = useProviderConfigStore()
 
 const nexoTenant = new URLSearchParams(location.search).get('tenant') ?? ''
 
-// Perfiles que ya guardaron el desplazamiento por defecto (todo en 0) pasan a 0,4 m en X una sola vez;
-// lo que la persona ya haya movido a mano no se toca.
+// AIRI 0.16.1 centra el personaje en el ancho libre junto al chat: los desplazamientos de 0,4 m en X de
+// versiones anteriores ya no hacen falta y lo sacan del encuadre. Se reinician una sola vez.
 try {
-  if (!localStorage.getItem('nexo-offset-x-v1')) {
+  if (!localStorage.getItem('nexo-offset-x-v2')) {
     for (const key of Object.keys(localStorage)) {
       if (!key.endsWith('stage-ui-three/modelOffset'))
         continue
       const value = JSON.parse(localStorage.getItem(key) ?? 'null')
-      if (value && value.x === 0 && value.y === 0 && value.z === 0)
-        localStorage.setItem(key, JSON.stringify({ ...value, x: 0.4 }))
+      if (value && (value.x === 0.4 || value.x === 0.41) && value.y === 0 && value.z === 0)
+        localStorage.setItem(key, JSON.stringify({ ...value, x: 0 }))
     }
-    localStorage.setItem('nexo-offset-x-v1', '1')
+    localStorage.setItem('nexo-offset-x-v2', '1')
   }
 }
 catch {}
@@ -697,17 +697,6 @@ replace('packages/stage-pages/src/pages/settings/airi-card/components/CardEditor
 // Baile del asistente: el modelo VRM escucha eventos nexo-dance* (los emite stage-dance.js) y
 // cambia de la animacion de reposo a un baile .vrma en bucle. No toca nada mas del modelo.
 const vrmModel = 'packages/stage-ui-three/src/components/Model/VRMModel.vue'
-// Vista estrecha (chat encima del escenario): el personaje va centrado. El desplazamiento en X solo se aplica
-// con el chat a un costado (ancho >= 768 px); el valor guardado no cambia y se reaplica al redimensionar.
-replace(vrmModel, 'function applyModelTransform(group: Group) {\n  group.position.set(\n    modelOffset.value.x,', `const nexoNarrowQuery = typeof window === 'undefined' ? undefined : window.matchMedia('(max-width: 767px)')
-nexoNarrowQuery?.addEventListener('change', () => {
-  if (vrmGroup.value)
-    applyModelTransform(vrmGroup.value)
-})
-
-function applyModelTransform(group: Group) {
-  group.position.set(
-    nexoNarrowQuery?.matches ? 0 : modelOffset.value.x,`)
 replace(vrmModel, 'const vrmAnimationMixer = ref<AnimationMixer>()', `const vrmAnimationMixer = ref<AnimationMixer>()
 
 const nexoDance: { mixer?: any, idle?: any, vrm?: any, action?: any, clips: Map<string, any> } = { clips: new Map() }

@@ -4,8 +4,8 @@
 FROM node:26-bookworm AS airi
 WORKDIR /airi
 ENV CI=true HUSKY=0 SKIP_SIMPLE_GIT_HOOKS=1
-RUN git clone --depth 1 --branch v0.16.0 https://github.com/moeru-ai/airi.git . \
-    && test "$(git rev-parse HEAD)" = 0e936910fbd40db3ba55484a437a8799706cff0e
+RUN git clone --depth 1 --branch v0.16.1 https://github.com/moeru-ai/airi.git . \
+    && test "$(git rev-parse HEAD)" = 0093971b881db638b474209951a155c530d162e6
 RUN npm install -g pnpm@11.24.0
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm_config_onnxruntime_node_install_cuda=skip \

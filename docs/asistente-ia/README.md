@@ -39,7 +39,7 @@ La ruta de IA predeterminada usa Gemini (servicio propietario con la clave del p
 
 ## AIRI Stage Web
 
-La imagen del backend compila [Project AIRI / Stage Web v0.16.0](https://github.com/moeru-ai/airi/tree/v0.16.0/apps/stage-web) con su interfaz y avatar originales. El acceso desde Nextcloud sigue pasando por `/airi/`. Tras verificar el realm de Keycloak y la habilitación de la empresa, Nexo abre Stage Web en `/airi/stage/` y preconfigura los proveedores de chat y voz. La configuración del navegador contiene la URL de Nexo y un identificador público. El backend usa la sesión de Keycloak para autorizar cada operación y conserva la clave de Gemini en el servidor.
+La imagen del backend compila [Project AIRI / Stage Web v0.16.1](https://github.com/moeru-ai/airi/tree/v0.16.1/apps/stage-web) con su interfaz y avatar originales. El acceso desde Nextcloud sigue pasando por `/airi/`. Tras verificar el realm de Keycloak y la habilitación de la empresa, Nexo abre Stage Web en `/airi/stage/` y preconfigura los proveedores de chat y voz. La configuración del navegador contiene la URL de Nexo y un identificador público. El backend usa la sesión de Keycloak para autorizar cada operación y conserva la clave de Gemini en el servidor.
 
 Para actualizar solo la parte de IA, ejecuta `docker compose up -d --build assistant pocket-tts`. La primera compilación descarga las dependencias y los recursos oficiales de AIRI. Las capturas de Gemini corresponden a la interfaz inicial del proyecto. AIRI se distribuye con su aviso MIT en `/airi/stage/AIRI-LICENSE.txt`.
 

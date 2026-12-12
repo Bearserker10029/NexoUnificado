@@ -100,7 +100,7 @@ mismo esquema, IP y puerto:
 | `/element/` | Chat Element/Matrix | Keycloak |
 | `/jitsi/` | Videoconferencia Jitsi | Sin cuenta adicional |
 | `/voip/` | Telefonía WebRTC | Keycloak; extensión SIP automática |
-| `/airi/` | [Asistente IA con chat y voz en español](docs/asistente-ia/README.md) (AIRI v0.16.0; cada usuario personaliza su personaje y se guarda en su Nextcloud) | Keycloak; habilitación por empresa |
+| `/airi/` | [Asistente IA con chat y voz en español](docs/asistente-ia/README.md) (AIRI v0.16.1; cada usuario personaliza su personaje y se guarda en su Nextcloud) | Keycloak; habilitación por empresa |
 | `/docs/workspace/` | [Nexo Workspace](docs/nexo-workspace.md), página inicial dentro de Nextcloud: pestañas y pantalla dividida | La sesión ya iniciada de Nextcloud o Keycloak |
 | `/attendance/` o `/<empresa>/attendance/` | [Asistencia](docs/asistencia.md): entrada, descansos, salida y reportes | Keycloak; reportes solo para administradores o RR. HH. |
 | `/<empresa>/training/` | [Capacitación](docs/capacitacion.md): documentos, videos, enlaces y avance | Keycloak y servicio `capacitacion`; publica el administrador o RR. HH. |
@@ -306,7 +306,7 @@ MIT en `voip/LICENSE` y `voip/ATTRIBUTION.txt`.
 
 | Componente del asistente | Licencia |
 | --- | --- |
-| [AIRI Stage Web](https://github.com/moeru-ai/airi/blob/v0.16.0/LICENSE) | MIT |
+| [AIRI Stage Web](https://github.com/moeru-ai/airi/blob/v0.16.1/LICENSE) | MIT |
 | [Pocket TTS](https://github.com/kyutai-labs/pocket-tts/blob/v3.3.0/LICENSE) | MIT |
 | [Pesos de Pocket TTS](https://huggingface.co/kyutai/pocket-tts-without-voice-cloning) | CC BY 4.0 |
 | Gemini API | Servicio propietario opcional |
