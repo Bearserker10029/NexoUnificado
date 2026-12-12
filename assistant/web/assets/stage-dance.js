@@ -27,9 +27,10 @@
 
   function injectStyle() {
     var css = [
-      '#nxd-fab{position:fixed;left:16px;bottom:16px;z-index:9990;width:48px;height:48px;border-radius:50%;border:0;cursor:pointer;font-size:22px;color:#fff;background:linear-gradient(135deg,#1b6fe0,#7c3aed);box-shadow:0 4px 14px rgba(0,0,0,.35)}',
+      '#nxd-fab{position:fixed;right:68px;top:13px;z-index:9990;width:48px;height:48px;border-radius:50%;border:0;cursor:pointer;font-size:22px;color:#fff;background:linear-gradient(135deg,#1b6fe0,#7c3aed);box-shadow:0 4px 14px rgba(0,0,0,.35)}',
       '#nxd-fab:hover{filter:brightness(1.1)}',
-      '#nxd-panel{position:fixed;left:16px;bottom:72px;z-index:9990;width:280px;max-width:calc(100vw - 32px);padding:14px;border-radius:14px;color:#e2e8f0;background:rgba(15,23,42,.96);font:13px system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.45)}',
+      '#nxd-fab[hidden]{display:none}',
+      '#nxd-panel{position:fixed;right:16px;top:68px;z-index:9990;width:280px;max-width:calc(100vw - 32px);padding:14px;border-radius:14px;color:#e2e8f0;background:rgba(15,23,42,.96);font:13px system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.45)}',
       '#nxd-panel[hidden]{display:none}',
       '#nxd-panel h3{margin:0 0 10px;font-size:15px}',
       '#nxd-panel label{display:block;margin:8px 0 3px;color:#94a3b8;font-size:12px}',
@@ -81,6 +82,40 @@
     el.speed.addEventListener('input', function () { send('nexo-dance-speed', { speed: Number(el.speed.value) }); });
     el.go.addEventListener('click', function () { if (st.dancing) { stop(); } else { start(); } });
     fillDances();
+    syncVisibility();
+  }
+
+  // El boton solo se ve en la pagina de inicio de AIRI (ruta #/ del escenario).
+  function isHome() {
+    var hash = window.location.hash.replace(/^#/, '');
+    return hash === '' || hash === '/';
+  }
+
+  function syncVisibility() {
+    if (!el.fab) { return; }
+    var home = isHome();
+    el.fab.hidden = !home;
+    if (!home) { el.panel.hidden = true; }
+    placeFab();
+  }
+
+  // El boton se coloca a la izquierda del control mas a la izquierda de la esquina superior derecha
+  // (menu o cuenta, segun el ancho de la pantalla), para no taparlo en ninguna vista.
+  function placeFab() {
+    if (!el.fab || el.fab.hidden) { return; }
+    var left = null;
+    var buttons = document.querySelectorAll('button, a[role="button"]');
+    for (var i = 0; i < buttons.length; i++) {
+      var node = buttons[i];
+      if (node === el.fab || (el.panel && el.panel.contains(node))) { continue; }
+      var box = node.getBoundingClientRect();
+      if (box.width < 16 || box.height < 16 || box.width > 140) { continue; }
+      if (box.top < -1 || box.top > 70 || box.right < window.innerWidth * 0.55) { continue; }
+      if (left === null || box.left < left) { left = box.left; }
+    }
+    var right = left === null ? 68 : Math.max(8, Math.round(window.innerWidth - left + 8));
+    el.fab.style.right = right + 'px';
+    el.panel.style.right = Math.max(8, right - 52) + 'px';
   }
 
   function fillDances() {
@@ -194,6 +229,9 @@
     if (st.dancing) { stop(); }
     build();
   });
+  window.addEventListener('hashchange', syncVisibility);
+  window.addEventListener('resize', placeFab);
+  setInterval(placeFab, 1500);
   window.addEventListener('nexo-dance-state', function (event) {
     var detail = event.detail || {};
     if (detail.error) { say('No se pudo cargar ese baile (' + detail.error + ').'); if (st.dancing) { stop(); } }

@@ -17,6 +17,9 @@ replace(`${root}/src/main.ts`, 'createWebHashHistory()', 'createWebHashHistory(i
 replace(`${root}/src/main.ts`, 'router.beforeEach((to, from) => {\n  if (to.path !== from.path)',
   'router.beforeEach((to, from) => {\n  const nexoAvatarRoutes = [\'/settings/models\', \'/settings/model-library\', \'/settings/airi-card\', \'/settings/scene\', \'/settings/system/general\', \'/settings/system/color-scheme\', \'/settings/characters\']\n  if (to.path.startsWith(\'/settings\') && document.querySelector<HTMLMetaElement>(\'meta[name="nexo-admin"]\')?.content !== \'true\' && !nexoAvatarRoutes.some(route => to.path === route || to.path.startsWith(route + \'/\')))\n    return \'/\'\n  if (to.path !== from.path)')
 
+// El chat tapa parte del personaje: se desplaza 0,4 m en X por defecto (el boton X de la vista lo restablece a ese valor).
+replace('packages/stage-ui-three/src/stores/view-control.ts', "    default: 0,\n    buttonText: 'X',", "    default: 0.4,\n    buttonText: 'X',")
+
 const app = `${root}/src/App.vue`
 // Nexo gates the entry document through Keycloak on every navigation.
 replace(app, "import { usePWAStore } from './stores/pwa'\n\nusePWAStore()\n\n", '')
@@ -29,6 +32,22 @@ const speech = useSpeechStore()
 const providerConfig = useProviderConfigStore()
 
 const nexoTenant = new URLSearchParams(location.search).get('tenant') ?? ''
+
+// Perfiles que ya guardaron el desplazamiento por defecto (todo en 0) pasan a 0,4 m en X una sola vez;
+// lo que la persona ya haya movido a mano no se toca.
+try {
+  if (!localStorage.getItem('nexo-offset-x-v1')) {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.endsWith('stage-ui-three/modelOffset'))
+        continue
+      const value = JSON.parse(localStorage.getItem(key) ?? 'null')
+      if (value && value.x === 0 && value.y === 0 && value.z === 0)
+        localStorage.setItem(key, JSON.stringify({ ...value, x: 0.4 }))
+    }
+    localStorage.setItem('nexo-offset-x-v1', '1')
+  }
+}
+catch {}
 const nexoAdmin = document.querySelector<HTMLMetaElement>('meta[name="nexo-admin"]')?.content === 'true'
 const nexoProxy = nexoTenant ? new URL('/airi/api/' + encodeURIComponent(nexoTenant) + '/v1/', location.origin).href : ''
 const nexoSettingsUrl = '/airi/api/' + encodeURIComponent(nexoTenant) + '/settings'
@@ -678,6 +697,17 @@ replace('packages/stage-pages/src/pages/settings/airi-card/components/CardEditor
 // Baile del asistente: el modelo VRM escucha eventos nexo-dance* (los emite stage-dance.js) y
 // cambia de la animacion de reposo a un baile .vrma en bucle. No toca nada mas del modelo.
 const vrmModel = 'packages/stage-ui-three/src/components/Model/VRMModel.vue'
+// Vista estrecha (chat encima del escenario): el personaje va centrado. El desplazamiento en X solo se aplica
+// con el chat a un costado (ancho >= 768 px); el valor guardado no cambia y se reaplica al redimensionar.
+replace(vrmModel, 'function applyModelTransform(group: Group) {\n  group.position.set(\n    modelOffset.value.x,', `const nexoNarrowQuery = typeof window === 'undefined' ? undefined : window.matchMedia('(max-width: 767px)')
+nexoNarrowQuery?.addEventListener('change', () => {
+  if (vrmGroup.value)
+    applyModelTransform(vrmGroup.value)
+})
+
+function applyModelTransform(group: Group) {
+  group.position.set(
+    nexoNarrowQuery?.matches ? 0 : modelOffset.value.x,`)
 replace(vrmModel, 'const vrmAnimationMixer = ref<AnimationMixer>()', `const vrmAnimationMixer = ref<AnimationMixer>()
 
 const nexoDance: { mixer?: any, idle?: any, vrm?: any, action?: any, clips: Map<string, any> } = { clips: new Map() }
