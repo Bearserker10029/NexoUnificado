@@ -279,7 +279,9 @@ docker build -f assistant/Dockerfile.python-baseline    -t nexo-assistant:python
   **exigen** las mismas variables (no hay valores por defecto inseguros).
 - `AI_SESSION_SECRET` puede seguir vacío: si lo está, el servicio genera un
   secreto aleatorio en cada arranque (igual que Flask), lo que invalida las
-  sesiones al reiniciar.
+  sesiones al reiniciar. Con el secreto definido las sesiones sobreviven, y
+  también el acceso a Nextcloud, que se guarda cifrado con una clave derivada
+  de él (ver `docs/asistente-ia/README.md`, «Sesión y acceso a Nextcloud»).
 
 ### 7.2 Procedimiento
 

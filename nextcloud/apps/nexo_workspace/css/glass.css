@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Efecto de vidrio (glassmorfismo) en la cabecera de Nextcloud, en dos
+ * píldoras: [menú de apps + app actual] y [notificaciones + contactos].
+ * La foto de perfil, el fondo y los paneles no se tocan. Las piezas de cada
+ * píldora no llevan sombra propia para que no se note la unión. */
+nav.app-menu, #notifications, #contactsmenu {
+  background: rgba(255, 255, 255, .035);
+  position: relative;
+  border-top: 1px solid rgba(255, 255, 255, .16);
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+  box-shadow: none;
+}
+nav.app-menu { border-radius: 14px; border: 1px solid rgba(255, 255, 255, .14); }
+#notifications { border-radius: 14px 0 0 14px; border-left: 1px solid rgba(255, 255, 255, .14); }
+#contactsmenu { border-radius: 0 14px 14px 0; border-right: 1px solid rgba(255, 255, 255, .14); }
+nav.app-menu .button-vue, #notifications .button-vue, #contactsmenu .button-vue {
+  background: transparent !important;
+  box-shadow: none;
+}
+nav.app-menu .button-vue:hover, #notifications .button-vue:hover, #contactsmenu .button-vue:hover {
+  background: rgba(255, 255, 255, .10) !important;
+}
+
+/* El desenfoque va en un pseudo-elemento: un backdrop-filter en el propio
+ * contenedor atraparía los menús desplegables (contactos, notificaciones). */
+nav.app-menu::before, #notifications::before, #contactsmenu::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(8px) saturate(140%);
+  backdrop-filter: blur(8px) saturate(140%);
+}

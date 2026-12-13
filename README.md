@@ -310,3 +310,10 @@ MIT en `voip/LICENSE` y `voip/ATTRIBUTION.txt`.
 | [Pocket TTS](https://github.com/kyutai-labs/pocket-tts/blob/v3.3.0/LICENSE) | MIT |
 | [Pesos de Pocket TTS](https://huggingface.co/kyutai/pocket-tts-without-voice-cloning) | CC BY 4.0 |
 | Gemini API | Servicio propietario opcional |
+
+## Marca y presentación de Nextcloud
+
+- **Marca:** el logo y el favicon de Nextcloud son el logo de Nexo Unificado (`nextcloud/branding/logo.svg`, aplicado con `occ theming:config` al arrancar `nextcloud-menu-init`).
+- **Sin contenido de ejemplo:** se desactivan las apps *firstrunwizard* y *recommendations*, y los usuarios nuevos no reciben archivos, evento ni contacto de muestra. Solo reciben un `Readme.md` de bienvenida (`nextcloud/branding/skeleton/Readme.md`, plantilla `skeletondirectory`).
+- **Cabecera de vidrio:** `nexo_workspace` aplica un efecto de vidrio (`css/glass.css`) a los botones de la cabecera. Al cambiar el CSS hay que subir la versión de la app para renovar la caché de Nextcloud.
+- **Aislamiento de contactos:** Contactos y las búsquedas de usuarios solo muestran a quienes comparten grupo (`shareapi_restrict_user_enumeration_to_group`). La cuenta `<empresa>.asistente-ia` pertenece al grupo `<empresa>-servicio-asistente-ia` para que su empresa la vea; `nexo_sync` no la replica a Keycloak.

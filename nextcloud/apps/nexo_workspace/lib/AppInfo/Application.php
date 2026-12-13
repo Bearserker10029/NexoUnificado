@@ -26,5 +26,6 @@ class Application extends App implements IBootstrap {
     public function boot(IBootContext $context): void {
         // Desde cualquier pagina de Nextcloud, el menu abre en el espacio de trabajo.
         Util::addScript(self::APP_ID, 'menu');
+        Util::addStyle(self::APP_ID, 'glass');
     }
 }

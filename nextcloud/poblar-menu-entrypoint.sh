@@ -196,7 +196,22 @@ occ config:app:set core defaultpage --value="/docs/workspace/"
 # Nexo y un panel de inicio util. Todo es tolerante a fallos: si algun ajuste
 # no existe en esta version de Nextcloud solo se avisa y el resto sigue.
 echo "Ajustando la presentacion (marca, contenido de ejemplo y panel de inicio)..."
-occ config:system:set skeletondirectory --value="" || echo "AVISO: no se pudo vaciar skeletondirectory." >&2
+# Plantilla de usuarios nuevos: solo un Readme.md de bienvenida de Nexo (sin los
+# archivos de ejemplo de Nextcloud). Vive en el volumen compartido para que la
+# lea el contenedor de Nextcloud al crear cada usuario.
+if [ -f /nexo-branding/skeleton/Readme.md ]; then
+  rm -rf /var/www/html/nexo-skeleton
+  mkdir -p /var/www/html/nexo-skeleton
+  cp /nexo-branding/skeleton/Readme.md /var/www/html/nexo-skeleton/Readme.md
+  chown -R www-data:www-data /var/www/html/nexo-skeleton 2>/dev/null || true
+  occ config:system:set skeletondirectory --value="/var/www/html/nexo-skeleton" || echo "AVISO: no se pudo fijar skeletondirectory." >&2
+else
+  occ config:system:set skeletondirectory --value="" || echo "AVISO: no se pudo vaciar skeletondirectory." >&2
+fi
+# Aislamiento entre empresas: contactos y busquedas solo muestran a quienes
+# comparten grupo (cada empresa tiene los suyos). La cuenta Asistente IA de la
+# empresa sigue apareciendo al compartir porque nexo_sync la ofrece por separado.
+occ config:app:set core shareapi_restrict_user_enumeration_to_group --value=yes || true
 occ config:app:set dav create_example_event --type=boolean --value=false || true
 occ config:app:set dav create_example_contact --type=boolean --value=false || true
 # Solo afecta a usuarios sin un panel guardado; los que ya lo cambiaron lo conservan.
@@ -207,6 +222,16 @@ occ theming:config primary_color "#1B6FE0" || occ theming:config color "#1B6FE0"
 if [ -f /nexo-branding/fondo.png ]; then
   occ theming:config background /nexo-branding/fondo.png || echo "AVISO: no se pudo aplicar el fondo de Nexo." >&2
 fi
+# Logo de Nexo Unificado (el del banner del README) en lugar del de Nextcloud: logo de
+# la pagina de acceso, de la cabecera y favicon.
+if [ -f /nexo-branding/logo.svg ]; then
+  for key in logo logoheader favicon; do
+    occ theming:config "$key" /nexo-branding/logo.svg || echo "AVISO: no se pudo aplicar $key de Nexo." >&2
+  done
+fi
+# Sin asistente de bienvenida ni archivos recomendados de Nextcloud al entrar.
+occ app:disable firstrunwizard || true
+occ app:disable recommendations || true
 
 
 if [ "${NEXO_MULTIEMPRESA:-}" != "1" ]; then

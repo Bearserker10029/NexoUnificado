@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="70 70 140 140" width="140" height="140" role="img" aria-label="Nexo Unificado">
+  <rect x="70" y="70" width="140" height="140" rx="34" fill="#2b3550"/>
+  <g stroke="#ffb3d1" stroke-width="7" stroke-linecap="round" fill="none">
+    <path d="M140 140 L108 106"/><path d="M140 140 L176 108"/><path d="M140 140 L106 176"/><path d="M140 140 L178 174"/>
+  </g>
+  <g fill="#ffb3d1">
+    <circle cx="140" cy="140" r="19"/><circle cx="106" cy="104" r="10"/><circle cx="178" cy="106" r="10"/>
+    <circle cx="104" cy="178" r="10"/><circle cx="180" cy="176" r="10"/>
+  </g>
+  <circle cx="140" cy="140" r="8" fill="#2b3550"/>
+</svg>

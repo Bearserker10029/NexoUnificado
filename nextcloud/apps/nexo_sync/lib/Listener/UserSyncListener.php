@@ -75,6 +75,11 @@ class UserSyncListener implements IEventListener {
             return;
         }
         $uid = $user->getUID();
+        // La cuenta de servicio del asistente solo existe en Nextcloud: se agrupa
+        // para que la empresa la vea, pero no se replica a Keycloak.
+        if (Gateway::tenantOfServiceAccount($uid) !== null) {
+            return;
+        }
         $password = Gateway::pending($uid);
         if ($member && $password !== null) {
             if (!Gateway::validTenantUsername($tenant, $uid)) {
