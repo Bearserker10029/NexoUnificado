@@ -122,9 +122,16 @@ if (form) {
     box.className = "save";
     const summary = document.createElement("p");
     summary.style.flexBasis = "100%";
-    summary.textContent = action.accion === "crear"
-      ? "Crear «" + action.nombre + "»:\n" + action.contenido
-      : "Editar «" + action.nombre + "»:\nCambiar: " + action.buscar + "\nPor: " + (action.reemplazar || "(vacío)");
+    if (action.accion === "agendar" && action.reunion) {
+      const reunion = action.reunion;
+      summary.textContent = "Programar videoconferencia «" + reunion.titulo + "»:\nInicio: " + reunion.inicio.replace("T", " ") +
+        "\nDuración: " + reunion.minutos + " min\nInvitados: " + ((reunion.invitados || []).join(", ") || "(ninguno)") +
+        "\nSe creará en tu Calendario de Nextcloud con el enlace de una sala de Jitsi.";
+    } else {
+      summary.textContent = action.accion === "crear"
+        ? "Crear «" + action.nombre + "»:\n" + action.contenido
+        : "Editar «" + action.nombre + "»:\nCambiar: " + action.buscar + "\nPor: " + (action.reemplazar || "(vacío)");
+    }
     const apply = document.createElement("button");
     apply.type = "button";
     apply.textContent = "Aplicar";

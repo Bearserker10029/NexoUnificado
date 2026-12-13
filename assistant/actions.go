@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +29,8 @@ type FileAction struct {
 	Content string `json:"contenido,omitempty"`
 	Find    string `json:"buscar,omitempty"`
 	Replace string `json:"reemplazar,omitempty"`
+	// Meeting solo se usa en la accion "agendar".
+	Meeting *Meeting `json:"reunion,omitempty"`
 }
 
 // fileToolsInstructions se agrega al contexto del asistente cuando puede
@@ -48,10 +51,30 @@ const liveInstructions = " También puedes editar documentos de Word (.docx) que
 
 // fileInstructions es el texto de herramientas de archivos según lo activado.
 func (a *App) fileInstructions() string {
+	text := fileToolsInstructions
 	if client, ok := a.fileWriter.(*NextcloudClient); ok && client.live != nil {
-		return fileToolsInstructions + liveInstructions
+		text += liveInstructions
 	}
-	return fileToolsInstructions
+	if a.meetings != nil {
+		text += a.meetingInstructions()
+	}
+	return text
+}
+
+// meetingInstructions explica cómo proponer una videoconferencia. Lleva la fecha y la hora
+// actuales de la empresa para que "mañana a las 10" tenga un significado exacto.
+func (a *App) meetingInstructions() string {
+	loc, _ := meetingLocation(a.config.MeetingTZ)
+	now := time.Now().In(loc)
+	return " También puedes programar una videoconferencia, solo cuando la persona lo pide de forma explícita y con día y hora claros (si falta algo, pregúntalo). " +
+		"Hoy es " + now.Format("2006-01-02") + " (" + spanishWeekday(now.Weekday()) + ") y son las " + now.Format("15:04") + " en la hora de la empresa. " +
+		"Proponla con un único bloque exacto: " + actionStart + ` {"accion":"agendar","reunion":{"titulo":"Revisión semanal","inicio":"AAAA-MM-DDTHH:MM","minutos":45,"invitados":["ana@empresa.com"]}} ` + actionEnd + ". " +
+		"El inicio es hora local sin zona, de 15 a 480 minutos, hasta 20 invitados con su correo (omite invitados si no hay). " +
+		"Tú no creas la sala ni el enlace: se generan al aprobar. Nunca digas que ya quedó programada."
+}
+
+func spanishWeekday(day time.Weekday) string {
+	return [...]string{"domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"}[day]
 }
 
 // extractAction separa de la respuesta el bloque de acción. Siempre devuelve el
@@ -86,7 +109,20 @@ func extractAction(answer string) (string, *FileAction) {
 
 // normalize valida y deja la acción en su forma canónica.
 func (f FileAction) normalize() (FileAction, bool) {
+	if f.Action != actionMeeting && f.Meeting != nil {
+		return FileAction{}, false
+	}
 	switch f.Action {
+	case actionMeeting:
+		if f.Name != "" || f.Content != "" || f.Find != "" || f.Replace != "" || f.Meeting == nil {
+			return FileAction{}, false
+		}
+		loc, _ := meetingLocation(os.Getenv("MEETING_TZ"))
+		clean, _, ok := normalizeMeeting(*f.Meeting, loc, time.Now().In(loc))
+		if !ok {
+			return FileAction{}, false
+		}
+		return FileAction{Action: actionMeeting, Meeting: &clean}, true
 	case actionCreate:
 		name, ok := cleanFileName(f.Name)
 		if !ok || f.Find != "" || f.Replace != "" || strings.TrimSpace(f.Content) == "" ||

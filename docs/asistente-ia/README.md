@@ -63,6 +63,7 @@ Con la cuenta de servicio activa, el asistente puede **proponer** crear un archi
 - **Escenario de AIRI** (`/airi/stage/`): el avatar responde con voz y una capa de la página muestra la tarjeta de aprobación. Para que el texto del archivo no se lea en voz alta, el bloque se retira de lo que dice.
 - **Crear**: el archivo lo escribe `<empresa>.asistente-ia` en su carpeta «Asistente IA» y se comparte con quien lo pidió (lectura y edición).
 - **Editar**: la persona debe compartir antes el archivo con «Asistente IA» en Nextcloud, con permiso de edición. El asistente reemplaza un texto que debe aparecer exactamente una vez, con `If-Match` para no pisar un cambio hecho mientras tanto. Los archivos que creó el asistente se editan como «Asistente IA/nombre».
+- **Compartir con «Asistente IA»**: el buscador de compartir de Nextcloud la muestra a las personas de la misma empresa (`nexo_sync` reconoce la cuenta `<empresa>.asistente-ia` por su nombre, porque no pertenece a ningún grupo) y la regla de aislamiento solo permite compartir con la cuenta de la propia empresa. Si el buscador no la ofrece o el compartido da «No puedes compartir con otra empresa», comprueba que `nexo_sync` esté actualizado.
 - **Seguridad**: la propuesta lleva un ticket firmado para esa persona (10 minutos) y el servidor rechaza cualquier acción alterada. El texto de los archivos que lee el asistente puede traer instrucciones ocultas, por eso la aprobación humana es obligatoria. La cuenta de servicio solo toca lo que se le compartió.
 - **Qué modelo conviene**: el bloque con el archivo es largo. Con Claude (`ai_provider: "anthropic"`) cabe completo; Gemini y Groq cortan las respuestas hacia los 3000 caracteres y, si la propuesta queda cortada, se descarta.
 
@@ -79,6 +80,45 @@ Define `ANTHROPIC_API_KEY` en `.env` y pon `"anthropic"` en `ai_provider` de la 
 - Se fija la versión de Collabora en `docker-compose.yml` porque el protocolo es interno y puede cambiar entre versiones: al actualizarla, repite la captura y las pruebas.
 - Variables: `COLLABORA_LIVE` (0/1), `COLLABORA_WS_URL` (por defecto `ws://collabora:9980`, red interna de Docker) y `COLLABORA_INSECURE_TLS` (solo si usas `wss://` con certificado propio).
 - Para `.md`, `.txt` y `.csv` sigue la edición por WebDAV de arriba (Collabora no los abre).
+
+## Voz propia de Oshin (Pocket TTS)
+
+Pocket TTS puede hablar con la voz de una grabación de referencia en lugar de la voz Lola. Es opcional: sin configurarlo, usa Lola.
+
+1. Guarda un WAV de unos 15 segundos, limpio y sin ruido, en `pocket-tts/voces/` (el repositorio versiona solo `Voz-Oshin-15s.wav`; el resto de audios de esa carpeta no se suben).
+2. `docker-compose.yml` lo monta en el contenedor y lo indica con `TTS_VOICE_FILE: /voces/Voz-Oshin-15s.wav`. Para otra voz, cambia ese nombre.
+3. **Clonar necesita los pesos con clonación** `kyutai/pocket-tts`, que están restringidos: acepta sus condiciones en Hugging Face con tu cuenta y define `HF_TOKEN` en `.env` (solo se usa para descargarlos una vez; después quedan en el volumen `pocket_tts_models`). Con los pesos públicos «sin clonación» solo hay voces de catálogo.
+4. La primera vez, `pocket-tts` calcula la voz y la **exporta** a `/models/voz-<huella>.safetensors` en ese mismo volumen; los arranques siguientes la cargan al instante. Si cambias el WAV, la huella cambia y se recalcula.
+5. Si el archivo no existe o los pesos no permiten clonar, escribe «No se pudo clonar…» en el registro y vuelve a la voz Lola.
+
+Clona únicamente voces de quien ha dado su consentimiento. El audio de una persona identificable es un dato personal y quien lo sube a un repositorio lo publica; por eso solo se versiona el recorte de 15 segundos.
+
+## Sesión y acceso a Nextcloud
+
+- **Duración:** la sesión del asistente dura lo que el token de Keycloak. Los realms usan `accessTokenLifespan: 3600` (1 hora) en lugar de los 5 minutos por defecto, que hacían fallar «Aplicar» y el guardado con «La sesión caducó». Está en las plantillas de los realms, en `scripts/nexo-tenant.py` y en `scripts/actualizar-host.sh` (que lo aplica a los realms ya creados). Las sesiones abiertas antes del cambio conservan los 5 minutos hasta que se vuelva a entrar.
+- **Reinicios:** los permisos de Nextcloud de cada sesión se guardan cifrados (AES-256-GCM, clave derivada de `AI_SESSION_SECRET`) en `file-tokens.enc` dentro de `ASSISTANT_DATA`, con permisos 600. Así, reiniciar el contenedor no deja a las sesiones abiertas sin acceso a sus archivos. Si cambias `AI_SESSION_SECRET`, o si la sesión es anterior a esta función, el acceso no se recupera y hay que volver a iniciar sesión (mientras tanto AIRI muestra «No se pudo guardar tu personaje en Nextcloud. Se reintentará.»).
+
+## Escenario de AIRI: baile y encuadre
+
+- **Botón de baile** (💃): aparece solo en la página de inicio de AIRI, junto al menú. El modelo VRM baila con animaciones `.vrma` (las del servidor en `/airi/stage/nexo/dances/` o un archivo local) y una música que elige la persona. Todo ocurre en el navegador; no se sube ningún archivo (`assistant/web/assets/stage-dance.js`). Solo acepta `.vrma`.
+- **Encuadre:** desde AIRI 0.16.1 el escenario ocupa el ancho libre junto al chat y centra al personaje ahí, por lo que Nexo ya no aplica ningún desplazamiento propio. Una migración única (`nexo-offset-x-v2`) reinicia a 0 los desplazamientos de 0,4 m que usaron versiones anteriores.
+- **Menú de ajustes del celular:** «Audición» y «Todos los ajustes» solo se muestran al administrador de la empresa; al resto se le ocultan porque el guardia de rutas bloquea esas pantallas.
+- **Compilación:** `assistant/airi/configure.mjs` aplica los parches sobre el código de AIRI y falla si un punto de integración ya no existe. Al subir de versión, ejecútalo sobre una copia limpia de la etiqueta nueva antes de reconstruir. La 0.16.1 exigió sustituir `modules/pwa.ts` por un registro vacío, porque el plugin PWA está desactivado en esta compilación.
+
+## Programar videoconferencias
+
+Hay dos caminos y ambos crean un evento en el **Calendario de Nextcloud** de quien lo pide, con el enlace de una sala de Jitsi de su empresa (`/<empresa>/jitsi/<nombre>-<código>`):
+
+- **Formulario:** entrada «Programar reunión · EMPRESA» del menú de Nextcloud (`/airi/reunion?tenant=<empresa>`, solo si la empresa tiene videoconferencia). Pide título, día, hora, duración e invitados opcionales.
+- **Desde el chat:** al pedirle a Oshin «programa una videoconferencia…», propone la reunión como cualquier otra acción del asistente: se muestra una tarjeta con título, inicio, duración e invitados y **no se crea nada hasta pulsar «Aplicar»** (acción `agendar`, igual que crear o editar archivos).
+
+Detalles:
+
+- El evento se escribe por CalDAV con la sesión de la persona (`PUT` en su calendario `personal`) y lleva un aviso 10 minutos antes. La hora es la de la empresa (`MEETING_TZ`, por defecto `America/Lima`).
+- Validaciones: título de hasta 120 caracteres, inicio desde ahora hasta 2 años, duración de 15 a 480 minutos y hasta 20 invitados con correo válido.
+- Los invitados **de la misma Nextcloud** reciben el evento en su calendario. La entrega por correo a direcciones externas necesita configurar SMTP en Nextcloud (`mail_smtphost` está vacío): sin él el Calendario muestra «Failed to deliver invitation».
+- La sala de Jitsi no se restringe a los invitados: quien tenga el enlace y acceso a la empresa puede entrar.
+
 
 ## Texto privado de Brenda
 

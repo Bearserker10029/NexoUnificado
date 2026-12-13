@@ -1,0 +1,54 @@
+/* SPDX-FileCopyrightText: 2026 Kent Lin, Luis Quillas, Jeniffer Castillo
+   SPDX-License-Identifier: Apache-2.0 */
+:root {
+  --bg: #ffffff; --card: #ffffff; --fg: #222222; --muted: #6b6b6b;
+  --border: #ededed; --field: #ffffff; --field-border: #8d8d8d;
+  --primary: #00679e; --primary-hover: #005a8a; --primary-fg: #ffffff;
+  --ok-bg: #e6f4ea; --ok-fg: #1b5e20; --err-bg: #fdecea; --err-fg: #b71c1c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #171717; --card: #232323; --fg: #ebebeb; --muted: #a0a0a0;
+    --border: #3a3a3a; --field: #171717; --field-border: #6b6b6b;
+    --primary: #4ab0e8; --primary-hover: #6cc0f0; --primary-fg: #0b1f2c;
+    --ok-bg: #16301b; --ok-fg: #a5d6a7; --err-bg: #3a1a18; --err-fg: #ef9a9a;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+.top {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 10px 20px; border-bottom: 1px solid var(--border); color: var(--muted);
+}
+.top a { color: var(--primary); text-decoration: none; font-weight: 600; }
+.top a:hover { text-decoration: underline; }
+main {
+  max-width: 560px; margin: 32px auto; padding: 28px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+}
+@media (max-width: 600px) { main { margin: 0; border: 0; border-radius: 0; } }
+h1 { margin: 0 0 6px; font-size: 22px; font-weight: 700; }
+.intro { margin: 0 0 20px; color: var(--muted); }
+label { display: block; margin: 16px 0 4px; font-weight: 600; }
+input, select, textarea {
+  width: 100%; min-height: 44px; padding: 8px 12px; font: inherit; color: var(--fg);
+  background: var(--field); border: 2px solid var(--field-border); border-radius: 8px;
+}
+textarea { resize: vertical; }
+input:hover, select:hover, textarea:hover { border-color: var(--primary); }
+input:focus, select:focus, textarea:focus {
+  outline: 2px solid var(--primary); outline-offset: 2px; border-color: var(--primary);
+}
+.actions { margin-top: 24px; }
+button {
+  min-height: 44px; padding: 8px 24px; font: inherit; font-weight: 600; cursor: pointer;
+  color: var(--primary-fg); background: var(--primary); border: 0; border-radius: 22px;
+}
+button:hover { background: var(--primary-hover); }
+button:disabled { opacity: .6; cursor: default; }
+.notice { margin: 16px 0 0; padding: 12px 16px; border-radius: 8px; background: var(--ok-bg); color: var(--ok-fg); }
+.notice.error { background: var(--err-bg); color: var(--err-fg); }
+.notice a { color: inherit; font-weight: 600; word-break: break-all; }

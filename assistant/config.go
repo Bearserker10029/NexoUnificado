@@ -45,6 +45,8 @@ type Config struct {
 	// Nextcloud (una por empresa: <empresa>.asistente-ia). Vacía = el asistente
 	// no puede escribir archivos.
 	AIFilesPassword string
+	// MeetingTZ es la zona horaria de las videoconferencias programadas (por defecto America/Lima).
+	MeetingTZ string
 	AnthropicKey    string
 	// CollaboraLive activa la edición en vivo de .docx (el asistente aparece
 	// como usuario dentro de Collabora). CollaboraWSURL es la dirección interna
@@ -111,6 +113,7 @@ func loadConfig() (*Config, error) {
 		NextcloudURL:      strings.TrimRight(os.Getenv("NEXTCLOUD_INTERNAL_URL"), "/"),
 		NextcloudHost:     os.Getenv("NEXTCLOUD_HOST"),
 		AIFilesPassword:   os.Getenv("AI_FILES_PASSWORD"),
+		MeetingTZ:         os.Getenv("MEETING_TZ"),
 		AnthropicKey:      strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY")),
 		CollaboraLive:     os.Getenv("COLLABORA_LIVE") == "1",
 		CollaboraWSURL:    envDefault("COLLABORA_WS_URL", "ws://collabora:9980"),

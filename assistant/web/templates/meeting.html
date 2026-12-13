@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 Kent Lin, Luis Quillas, Jeniffer Castillo
+     SPDX-License-Identifier: Apache-2.0 -->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Programar videoconferencia · Nexo Unificado</title>
+  <link rel="stylesheet" href="/airi/assets/meeting.css">
+  <script src="/airi/assets/meeting.js" defer></script>
+</head>
+<body data-tenant="{{ .Tenant }}">
+  <header class="top">
+    <a href="/docs/apps/calendar/">Volver al Calendario</a>
+    <span>{{ .Company }}</span>
+  </header>
+  <main>
+    <h1>Programar videoconferencia</h1>
+    {{ if .Status }}
+    <p class="notice" role="status">{{ .Status }}</p>
+    {{ else }}
+    <p class="intro">Se crea un evento en tu Calendario de Nextcloud con el enlace de una sala de Jitsi de tu empresa. Hora de {{ .Timezone }}.</p>
+    <form id="meeting">
+      <label for="title">Título</label>
+      <input id="title" type="text" maxlength="120" required>
+      <label for="day">Día</label>
+      <input id="day" type="date" required>
+      <label for="time">Hora de inicio</label>
+      <input id="time" type="time" required>
+      <label for="minutes">Duración</label>
+      <select id="minutes">
+        <option value="30">30 minutos</option>
+        <option value="45">45 minutos</option>
+        <option value="60" selected>1 hora</option>
+        <option value="90">1 hora 30 minutos</option>
+        <option value="120">2 horas</option>
+      </select>
+      <label for="guests">Invitados (correos separados por coma, opcional)</label>
+      <textarea id="guests" rows="2" placeholder="ana@empresa.com, luis@empresa.com"></textarea>
+      <div class="actions">
+        <button id="create" type="submit">Programar</button>
+      </div>
+      <p id="result" class="notice" role="status" hidden></p>
+    </form>
+    {{ end }}
+  </main>
+</body>
+</html>

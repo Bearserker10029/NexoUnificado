@@ -76,9 +76,9 @@ php -r '
 
 # Cuenta de servicio "Asistente IA" de cada empresa con el asistente habilitado
 # (<empresa>.asistente-ia). El asistente escribe con ella los archivos que se le
-# piden y los comparte con quien los pidió. No pertenece a ningún grupo de la
-# empresa (no se replica a Keycloak ni ve datos de nadie) y solo se crea si el
-# operador define AI_FILES_PASSWORD; la clave nunca se imprime.
+# piden y los comparte con quien los pidió. Solo pertenece al grupo de servicio
+# del asistente de su empresa (no se replica a Keycloak ni ve datos de nadie) y
+# solo se crea si el operador define AI_FILES_PASSWORD; la clave nunca se imprime.
 if [ -n "${AI_FILES_PASSWORD:-}" ]; then
   php -r '
       foreach (json_decode(file_get_contents("/tenants/registry.json"), true)["tenants"] as $t) {
@@ -93,6 +93,10 @@ if [ -n "${AI_FILES_PASSWORD:-}" ]; then
       OC_PASS="$AI_FILES_PASSWORD" occ user:add --password-from-env --display-name="Asistente IA" "$account" >/dev/null 2>&1 \
         || echo "AVISO: no se pudo crear $account" >&2
     fi
+    # Comparte grupo con quienes usan el asistente: asi la ven en Contactos y al
+    # compartir sin abrir la lista de usuarios de otras empresas. nexo_sync no la
+    # replica a Keycloak.
+    occ group:adduser "${tenant}-servicio-asistente-ia" "$account" >/dev/null 2>&1 || true
   done
 fi
 
@@ -129,6 +133,12 @@ foreach ($tenants as $tenant) {
             // aplicacion por su ruta y la abre en una pestana propia.
             $addSite($label . ' · ' . strtoupper($name), $path, ["$name-servicio-$service"], true, "nexo-$service-v2.svg");
         }
+    }
+    // Formulario para programar una videoconferencia: crea el evento en el
+    // Calendario de la persona con el enlace de una sala de Jitsi de su empresa.
+    if (in_array('videoconferencia', $tenant['services'] ?? [], true)) {
+        $addSite('Programar reunión · ' . strtoupper($name), '/airi/reunion?tenant=' . rawurlencode($name),
+            ["$name-servicio-videoconferencia"], true, 'nexo-videoconferencia-v2.svg');
     }
     if (!array_key_exists('ai_provider', $tenant) || $tenant['ai_provider'] !== null) {
         $addSite('Asistente IA · ' . $tenant['display_name'], '/airi/?tenant=' . rawurlencode($name),

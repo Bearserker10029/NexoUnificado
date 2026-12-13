@@ -48,10 +48,22 @@
       "box-shadow:0 6px 24px rgba(0,0,0,.3)";
     const title = document.createElement("h2");
     title.style.cssText = "margin:0 0 .5rem;font-size:1rem";
-    title.textContent = action.accion === "crear" ? "El asistente quiere crear un archivo" : "El asistente quiere editar un archivo";
+    const meeting = action.accion === "agendar" && action.reunion ? action.reunion : null;
+    title.textContent = meeting ? "El asistente quiere programar una videoconferencia"
+      : action.accion === "crear" ? "El asistente quiere crear un archivo" : "El asistente quiere editar un archivo";
     card.append(title);
-    line(card, "Archivo:", action.nombre);
-    if (action.accion === "crear") {
+    if (meeting) {
+      line(card, "Título:", meeting.titulo);
+      line(card, "Inicio:", meeting.inicio.replace("T", " "));
+      line(card, "Duración:", meeting.minutos + " min");
+      line(card, "Invitados:", (meeting.invitados || []).join(", ") || "(ninguno)");
+      line(card, "Dónde:", "Tu Calendario de Nextcloud, con una sala de Jitsi");
+    } else {
+      line(card, "Archivo:", action.nombre);
+    }
+    if (meeting) {
+      // la reunión no tiene más campos
+    } else if (action.accion === "crear") {
       line(card, "Contenido:", action.contenido);
     } else {
       line(card, "Cambiar:", action.buscar);

@@ -27,7 +27,7 @@ import (
 	"unicode/utf8"
 )
 
-//go:embed web/templates/index.html web/assets/*
+//go:embed web/templates/index.html web/templates/meeting.html web/assets/*
 var webFiles embed.FS
 
 const (
@@ -60,6 +60,7 @@ type App struct {
 	nextcloud      NextcloudService
 	fileTokens     *fileTokenStore
 	fileWriter     FileWriter
+	meetings       MeetingWriter
 	pending        *pendingActions
 	tickets        *speechTickets
 	templates      *template.Template
@@ -67,7 +68,7 @@ type App struct {
 }
 
 func newApp(config *Config) (*App, error) {
-	templates, err := template.ParseFS(webFiles, "web/templates/index.html")
+	templates, err := template.ParseFS(webFiles, "web/templates/index.html", "web/templates/meeting.html")
 	if err != nil {
 		return nil, err
 	}
@@ -94,6 +95,7 @@ func newApp(config *Config) (*App, error) {
 			client.live = newLiveEditor(client, config.CollaboraWSURL, config.CollaboraInsecure)
 		}
 		app.fileWriter = client
+		app.meetings = client
 	}
 	return app, nil
 }
@@ -102,6 +104,7 @@ func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", a.health)
 	mux.HandleFunc("GET /airi/{$}", a.index)
+	mux.HandleFunc("GET /airi/reunion", a.meetingPage)
 	mux.HandleFunc("GET /airi/stage/{$}", a.stageIndex)
 	mux.HandleFunc("GET /airi/stage/{asset...}", a.stageAsset)
 	mux.HandleFunc("GET /airi/assets/{asset...}", a.staticAsset)
@@ -115,6 +118,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /airi/api/{tenant}/speech", a.speech)
 	mux.HandleFunc("POST /airi/api/{tenant}/save", a.saveFile)
 	mux.HandleFunc("POST /airi/api/{tenant}/apply", a.applyAction)
+	mux.HandleFunc("POST /airi/api/{tenant}/meeting", a.meetingAPI)
 	mux.HandleFunc("GET /airi/api/{tenant}/pending", a.pendingAction)
 	mux.HandleFunc("POST /airi/api/{tenant}/dismiss", a.dismissAction)
 	mux.HandleFunc("GET /airi/api/{tenant}/v1/models", a.stageModels)
@@ -1030,7 +1034,7 @@ func (a *App) saveFile(w http.ResponseWriter, r *http.Request) {
 // 10 minutos) y la ejecuta la cuenta "Asistente IA" de la empresa.
 func (a *App) applyAction(w http.ResponseWriter, r *http.Request) {
 	tenant := r.PathValue("tenant")
-	user, _, _, failure := a.apiAccess(r, tenant)
+	user, filesID, _, failure := a.apiAccess(r, tenant)
 	if failure != nil {
 		writeJSONError(w, failure.status, failure.message)
 		return
@@ -1070,6 +1074,8 @@ func (a *App) applyAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch clean.Action {
+	case actionMeeting:
+		a.respondMeeting(w, r, tenant, user, filesID, *clean.Meeting)
 	case actionCreate:
 		saved, err := a.fileWriter.SaveShared(r.Context(), tenant, recipient, clean.Name, clean.Content)
 		if err != nil {

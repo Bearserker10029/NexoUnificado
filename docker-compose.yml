@@ -145,6 +145,8 @@ services:
       # Edición en vivo de .docx en Collabora (apagada por defecto; ver docs/asistente-ia).
       COLLABORA_LIVE: ${COLLABORA_LIVE:-0}
       BRENDA_PROMPT_FILE: ${BRENDA_PROMPT_FILE:-}
+      # Zona horaria de las videoconferencias programadas (formulario y asistente).
+      MEETING_TZ: ${MEETING_TZ:-America/Lima}
       COLLABORA_WS_URL: ${COLLABORA_WS_URL:-ws://collabora:9980}
       COLLABORA_INSECURE_TLS: ${COLLABORA_INSECURE_TLS:-0}
       # Lectura de archivos de Nextcloud con el token de Keycloak de cada usuario (vacío = desactivado).
