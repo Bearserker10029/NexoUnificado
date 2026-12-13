@@ -34,6 +34,7 @@
     workspace: document.getElementById('workspace'),
     home: document.getElementById('home'),
     splitToggle: document.getElementById('split-toggle'),
+    closeAll: document.getElementById('close-all'),
     splitPickers: document.getElementById('split-pickers'),
     pickPrimary: document.getElementById('pick-primary'),
     pickSecondary: document.getElementById('pick-secondary'),
@@ -560,6 +561,7 @@
     var homeShown = homeVisible || model.tabs.length === 0;
     el.splitToggle.disabled = homeShown;
     el.orientationToggle.disabled = homeShown;
+    el.closeAll.disabled = model.tabs.length === 0;
     el.splitToggle.setAttribute('aria-pressed', model.split.enabled ? 'true' : 'false');
     el.splitToggle.textContent = model.split.enabled ? 'Unir' : 'Dividir';
     el.orientationToggle.textContent = model.split.orientation === 'vertical' ? 'Uno sobre otro' : 'Lado a lado';
@@ -683,6 +685,20 @@
     persist();
   }
 
+  function closeAllTabs() {
+    if (!model.tabs.length) { return; }
+    if (!window.confirm('¿Cerrar todas las pestañas abiertas?')) { return; }
+    model.tabs.slice().forEach(function (tab) {
+      if (State.closeTab(model, tab.id) && frames[tab.id]) {
+        frames[tab.id].remove();
+        delete frames[tab.id];
+      }
+    });
+    homeVisible = true;
+    renderAll();
+    persist();
+  }
+
   function reorder(fromId, toId) {
     if (!State.reorder(model, fromId, toId)) { return; }
     renderAll();
@@ -769,6 +785,7 @@
   /* --------------------------------------------------------------------- */
 
   el.splitToggle.addEventListener('click', toggleSplit);
+  el.closeAll.addEventListener('click', closeAllTabs);
   el.orientationToggle.addEventListener('click', toggleOrientation);
   el.pickPrimary.addEventListener('change', function () { pickPane('primary', el.pickPrimary.value); });
   el.pickSecondary.addEventListener('change', function () { pickPane('secondary', el.pickSecondary.value); });

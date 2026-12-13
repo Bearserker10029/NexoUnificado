@@ -157,7 +157,7 @@ curl http://127.0.0.1:8080/healthz     # dentro del contenedor
 | `NEXO_WORKSPACE_IDENTITY_SCOPE` | `global` | `global` = clave por UID; `realm` = clave por UID **y** realm de Keycloak. |
 | `NEXO_WORKSPACE_IFRAME_SANDBOX` | *(vacío)* | Valor del atributo `sandbox` de los `iframe`. Vacío = sin sandbox. |
 | `VOIP_SESSION_SECRET` | *(vacío)* | Clave de la cookie `nexo_voip`. Permite reconocer la sesión de OIDC/Keycloak sin pedir un login nuevo. |
-| `AI_SESSION_SECRET` | *(vacío)* | Clave de la cookie `nexo_assistant` (AIRI). Opcional. |
+| `AI_SESSION_SECRET` | *(vacío)* | Clave de la cookie `nexo_assistant` (AIRI) y del cifrado de sus permisos de Nextcloud. Opcional, pero vacía las sesiones en cada reinicio. |
 | `NEXTCLOUD_INTERNAL_URL` | *(vacío)* | URL interna de Nextcloud para consultar la sesión por OCS. |
 | `NEXTCLOUD_HOST` | *(vacío)* | Cabecera `Host` que se envía a Nextcloud (para que acepte el dominio externo). |
 
@@ -535,3 +535,7 @@ secretos). Procedimiento recomendado con el despliegue real:
 * `nexo-workspace` se declara en `docker-compose.yml`, que es la plantilla
   base. El override multiempresa (`scripts/nexo-tenant.py`) no lo modifica,
   así que no hace falta regenerarlo para este servicio.
+
+## Botón «Cerrar todas»
+
+La barra de pestañas incluye **Cerrar todas**, junto a «Dividir» y «Lado a lado». Pide confirmación, cierra todas las pestañas abiertas (y la vista dividida) y vuelve al inicio. Está desactivado si no hay pestañas.
