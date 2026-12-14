@@ -8,6 +8,7 @@
   const endpoint = "/airi/api/" + encodeURIComponent(tenant);
   let shown = "";
   let card = null;
+  let busy = false;
 
   async function call(path, options) {
     const response = await fetch(endpoint + path, options);
@@ -30,10 +31,11 @@
     parent.append(row);
   }
 
+  // shown no se borra al cerrar mientras la propuesta siga pendiente: si no,
+  // cada consulta volvería a dibujar la tarjeta y perdería el desplazamiento.
   function close() {
     if (card) card.remove();
     card = null;
-    shown = "";
   }
 
   function render(pending) {
@@ -74,7 +76,7 @@
     status.style.margin = ".5rem 0 0";
     status.hidden = true;
     const buttons = document.createElement("div");
-    buttons.style.cssText = "display:flex;gap:.5rem;margin-top:.7rem";
+    buttons.style.cssText = "display:flex;gap:.5rem;margin-top:.7rem;position:sticky;bottom:-.9rem;background:#fff;padding:.5rem 0";
     const apply = document.createElement("button");
     apply.type = "button";
     apply.textContent = "Aplicar";
@@ -89,15 +91,20 @@
     document.body.append(card);
     apply.addEventListener("click", async () => {
       apply.disabled = discard.disabled = true;
+      busy = true;
       try {
         const done = await post("/apply", { action: pending.action, ticket: pending.ticket });
         status.textContent = done.message || "Hecho.";
         status.hidden = false;
-        setTimeout(close, 6000);
+        buttons.remove();
+        status.scrollIntoView({ block: "nearest" });
+        setTimeout(close, 2500);
       } catch (error) {
         status.textContent = error.message;
         status.hidden = false;
         discard.disabled = false;
+      } finally {
+        busy = false;
       }
     });
     discard.addEventListener("click", async () => {
@@ -107,9 +114,10 @@
   }
 
   async function poll() {
-    if (document.hidden) return;
+    if (document.hidden || busy) return;
     try {
       const pending = await call("/pending");
+      if (!pending.action) shown = "";
       if (pending.action && pending.action !== shown) {
         shown = pending.action;
         render(pending);

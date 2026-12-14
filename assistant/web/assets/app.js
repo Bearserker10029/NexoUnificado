@@ -84,7 +84,7 @@ if (form) {
     const name = document.createElement("input");
     name.type = "text";
     name.maxLength = 80;
-    name.placeholder = "Nombre del archivo (.md o .txt)";
+    name.placeholder = "Nombre del archivo (.md, .txt, .docx, .xlsx, .csv o .pdf)";
     name.setAttribute("aria-label", "Nombre del archivo");
     const save = document.createElement("button");
     save.type = "button";
@@ -149,6 +149,8 @@ if (form) {
         const response = await post("/apply", { action: answer.action, ticket: answer.action_ticket });
         const done = await response.json();
         result.textContent = done.message || "Hecho.";
+        summary.remove();
+        apply.remove();
         discard.remove();
       } catch (error) {
         result.textContent = error.message;

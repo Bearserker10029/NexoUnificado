@@ -188,7 +188,7 @@ func (n *NextcloudClient) contextFor(ctx context.Context, token string, terms []
 			break
 		}
 		extension := strings.ToLower(path.Ext(file.Name))
-		if !textExtensions[extension] && extension != ".pdf" && extension != ".docx" {
+		if !textExtensions[extension] && extension != ".pdf" && extension != ".docx" && extension != ".xlsx" {
 			continue
 		}
 		data, err := n.download(ctx, uid, file.Path, token)
@@ -203,9 +203,17 @@ func (n *NextcloudClient) contextFor(ctx context.Context, token string, terms []
 		if text == "" {
 			continue
 		}
-		parts = append(parts, "--- Archivo: "+file.Path+" ---\n"+truncateRunes(text, maxChars))
+		parts = append(parts, "--- Archivo: "+file.Path+" ---\n"+truncateRunes(text, contextLimit(extension)))
 	}
 	return strings.Join(parts, "\n\n"), nil
+}
+
+// contextLimit es el texto máximo que aporta cada archivo según su tipo.
+func contextLimit(extension string) int {
+	if extension == ".xlsx" || extension == ".csv" {
+		return maxSheetChars
+	}
+	return maxChars
 }
 
 func safeNextcloudPath(value string) bool {
@@ -258,6 +266,8 @@ func extractText(ctx context.Context, name string, data []byte) (string, error) 
 		return strings.ToValidUTF8(string(data), "\uFFFD"), nil
 	case extension == ".docx":
 		return extractDOCX(data)
+	case extension == ".xlsx":
+		return extractXLSX(data)
 	case extension == ".pdf":
 		return extractPDF(ctx, data)
 	}
@@ -342,7 +352,7 @@ func cleanRemotePath(value string) (string, bool) {
 		}
 	}
 	switch strings.ToLower(path.Ext(segments[len(segments)-1])) {
-	case ".md", ".txt", ".csv", ".docx":
+	case ".md", ".txt", ".csv", ".docx", ".xlsx":
 		return value, true
 	}
 	return "", false
@@ -359,19 +369,16 @@ func aiAccount(tenant string) string { return tenant + ".asistente-ia" }
 var fileStemPattern = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N} _-]*$`)
 
 // cleanFileName normaliza el nombre pedido: sin rutas, sin puntos ocultos y
-// solo con terminación .md o .txt (.md si no se indica).
+// con terminación .md, .txt, .csv, .docx, .xlsx o .pdf (.md si no se indica).
 func cleanFileName(value string) (string, bool) {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		value = "Respuesta del asistente"
 	}
 	extension := ".md"
-	lower := strings.ToLower(value)
-	switch {
-	case strings.HasSuffix(lower, ".md"):
-		value = value[:len(value)-3]
-	case strings.HasSuffix(lower, ".txt"):
-		value, extension = value[:len(value)-4], ".txt"
+	switch found := strings.ToLower(path.Ext(value)); found {
+	case ".md", ".txt", ".csv", ".docx", ".xlsx", ".pdf":
+		value, extension = value[:len(value)-len(found)], found
 	}
 	value = strings.TrimSpace(value)
 	if len([]rune(value)) > 80 || !fileStemPattern.MatchString(value) {
@@ -394,7 +401,9 @@ func (n *NextcloudClient) service(ctx context.Context, method, requestPath strin
 	if n.host != "" {
 		request.Host = n.host
 	}
-	return n.client.Do(request)
+	// Nextcloud puede tardar más de 8 s en guardar: con el cliente corto el
+	// archivo quedaba escrito pero sin compartir.
+	return n.longClient.Do(request)
 }
 
 // SaveShared escribe el archivo en la carpeta "Asistente IA" de la cuenta de
@@ -416,9 +425,9 @@ func (n *NextcloudClient) SaveShared(ctx context.Context, tenant, recipient, nam
 		return "", fmt.Errorf("no se pudo preparar la carpeta (%d)", response.StatusCode)
 	}
 	stem, extension := name[:len(name)-len(path.Ext(name))], path.Ext(name)
-	contentType := "text/markdown; charset=utf-8"
-	if extension == ".txt" {
-		contentType = "text/plain; charset=utf-8"
+	data, contentType, err := buildFile(extension, content)
+	if err != nil {
+		return "", err
 	}
 	final := ""
 	for attempt := 0; attempt < maxSavedCopies && final == ""; attempt++ {
@@ -426,7 +435,7 @@ func (n *NextcloudClient) SaveShared(ctx context.Context, tenant, recipient, nam
 		if attempt > 0 {
 			candidate = fmt.Sprintf("%s (%d)%s", stem, attempt+1, extension)
 		}
-		put, err := n.service(ctx, http.MethodPut, root+"/"+url.PathEscape(candidate), strings.NewReader(content),
+		put, err := n.service(ctx, http.MethodPut, root+"/"+url.PathEscape(candidate), bytes.NewReader(data),
 			map[string]string{"Content-Type": contentType, "If-None-Match": "*"}, account)
 		if err != nil {
 			return "", err
@@ -501,20 +510,29 @@ func (n *NextcloudClient) EditShared(ctx context.Context, tenant, remotePath, fi
 	if len(raw) > maxEditBytes {
 		return errEditTooBig
 	}
-	current := string(raw)
-	switch strings.Count(current, find) {
-	case 0:
-		return errEditNoMatch
-	case 1:
-	default:
-		return errEditAmbiguous
+	var updated []byte
+	contentType := "text/plain; charset=utf-8"
+	if strings.EqualFold(path.Ext(remotePath), ".xlsx") {
+		if updated, err = editXLSX(raw, find, replace); err != nil {
+			return err
+		}
+		contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	} else {
+		current := string(raw)
+		switch strings.Count(current, find) {
+		case 0:
+			return errEditNoMatch
+		case 1:
+		default:
+			return errEditAmbiguous
+		}
+		updated = []byte(strings.Replace(current, find, replace, 1))
 	}
-	updated := strings.Replace(current, find, replace, 1)
-	headers := map[string]string{"Content-Type": "text/plain; charset=utf-8"}
+	headers := map[string]string{"Content-Type": contentType}
 	if etag := response.Header.Get("ETag"); etag != "" {
 		headers["If-Match"] = etag
 	}
-	put, err := n.service(ctx, http.MethodPut, target, strings.NewReader(updated), headers, account)
+	put, err := n.service(ctx, http.MethodPut, target, bytes.NewReader(updated), headers, account)
 	if err != nil {
 		return err
 	}

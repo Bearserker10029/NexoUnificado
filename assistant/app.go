@@ -14,6 +14,7 @@ import (
 	"errors"
 	"html/template"
 	"io"
+	"log"
 	"mime"
 	"net/http"
 	"net/url"
@@ -927,7 +928,11 @@ func (a *App) chat(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadGateway, "El asistente no pudo generar una respuesta.")
 		return
 	}
+	rawAnswer := answer
 	answer, action := extractAction(answer)
+	if action == nil && strings.Contains(rawAnswer, actionStart) {
+		answer = withActionWarning(answer)
+	}
 	answer = truncateRunes(answer, 3000)
 	if strings.TrimSpace(answer) == "" {
 		answer = "Listo, revisa la propuesta de abajo."
@@ -1018,7 +1023,7 @@ func (a *App) saveFile(w http.ResponseWriter, r *http.Request) {
 	}
 	fileName, ok := cleanFileName(name)
 	if !ok {
-		writeJSONError(w, http.StatusBadRequest, "Nombre de archivo no válido: usa letras, números, espacios, guion y terminación .md o .txt.")
+		writeJSONError(w, http.StatusBadRequest, "Nombre de archivo no válido: usa letras, números, espacios, guion y terminación .md, .txt, .csv, .docx, .xlsx o .pdf.")
 		return
 	}
 	saved, err := a.fileWriter.SaveShared(r.Context(), tenant, recipient, fileName, text)
@@ -1079,6 +1084,7 @@ func (a *App) applyAction(w http.ResponseWriter, r *http.Request) {
 	case actionCreate:
 		saved, err := a.fileWriter.SaveShared(r.Context(), tenant, recipient, clean.Name, clean.Content)
 		if err != nil {
+			log.Printf("crear archivo: %v", err)
 			writeJSONError(w, http.StatusBadGateway, "No se pudo crear el archivo en Nextcloud.")
 			return
 		}
@@ -1368,7 +1374,11 @@ func (a *App) stageChat(w http.ResponseWriter, r *http.Request) {
 		stageError(w, "El asistente no pudo generar una respuesta.", http.StatusBadGateway)
 		return
 	}
+	rawAnswer := answer
 	answer, action := extractAction(answer)
+	if action == nil && strings.Contains(rawAnswer, actionStart) {
+		answer = withActionWarning(answer)
+	}
 	answer = truncateRunes(answer, 3000)
 	if action != nil && canSave {
 		canonical := action.canonical()

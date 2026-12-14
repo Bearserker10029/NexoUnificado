@@ -22,6 +22,23 @@ type Message struct {
 	Text string
 }
 
+// replyTokens amplía la respuesta cuando hay archivos en el contexto (informes).
+func replyTokens(contextText string, normal int) int {
+	if strings.Contains(contextText, "--- Archivo:") || strings.Contains(contextText, actionStart) {
+		return 3000
+	}
+	return normal
+}
+
+// truncateReply limita el texto de la respuesta sin partir el bloque de un
+// archivo: con bloque se admite el contenido completo que se puede guardar.
+func truncateReply(text string) string {
+	if strings.Contains(text, actionStart) {
+		return truncateRunes(text, maxActionContent+4000)
+	}
+	return truncateRunes(text, 3000)
+}
+
 type Provider interface {
 	Ready() bool
 	Reply(ctx context.Context, messages []Message, context string) (string, error)
@@ -54,6 +71,9 @@ func systemPrompt(context string) string {
 	if strings.HasPrefix(context, personaBrendaMarker) {
 		base = brendaPrompt()
 		context = strings.TrimPrefix(context, personaBrendaMarker)
+	}
+	if strings.Contains(context, "--- Archivo:") {
+		base += " Cuando te pidan un informe o análisis de un archivo, puedes superar las 150 palabras: sé completa y usa solo cifras del archivo; si un dato no está, dilo."
 	}
 	if context == "" {
 		return base
@@ -105,7 +125,7 @@ func (g *Gemini) Reply(ctx context.Context, messages []Message, contextText stri
 		"systemInstruction": map[string]any{"parts": []map[string]string{{"text": systemPrompt(contextText)}}},
 		"contents":          contents,
 		"generationConfig": map[string]any{
-			"maxOutputTokens": 512,
+			"maxOutputTokens": replyTokens(contextText, 512),
 			"thinkingConfig":  map[string]string{"thinkingLevel": "MINIMAL"},
 		},
 	}
@@ -153,7 +173,7 @@ func (g *Gemini) Reply(ctx context.Context, messages []Message, contextText stri
 	if text == "" {
 		return "", &ProviderError{Message: "Gemini no devolvió una respuesta de texto."}
 	}
-	return truncateRunes(text, 3000), nil
+	return truncateReply(text), nil
 }
 
 type OpenAICompatible struct {
@@ -185,7 +205,7 @@ func (o *OpenAICompatible) Reply(ctx context.Context, messages []Message, contex
 	payload := map[string]any{
 		"model":       o.model,
 		"messages":    conversation,
-		"max_tokens":  400,
+		"max_tokens":  replyTokens(contextText, 400),
 		"temperature": 0.2,
 	}
 	body, err := json.Marshal(payload)
@@ -223,7 +243,7 @@ func (o *OpenAICompatible) Reply(ctx context.Context, messages []Message, contex
 	if answer == "" {
 		return "", &ProviderError{Message: "El modelo configurado por la empresa no devolvió texto."}
 	}
-	return truncateRunes(answer, 3000), nil
+	return truncateReply(answer), nil
 }
 
 // Anthropic usa la API de mensajes de Claude. Admite respuestas largas porque
