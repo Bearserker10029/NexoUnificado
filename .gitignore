@@ -31,3 +31,6 @@ compose-*.log
 # Textos personales del asistente (por ejemplo la version privada de Brenda): no versionar
 assistant/personal/*
 !assistant/personal/.gitkeep
+
+# Voz de referencia de Brenda: es la voz de una persona real, no se publica
+pocket-tts/voces/Voz-Brenda*

@@ -14,6 +14,23 @@ from pydantic import BaseModel, Field
 from scipy.io import wavfile
 
 inference = Lock()
+# TTS_TRUNCATE=0 usa el audio de referencia completo (por defecto se recorta a 30 s).
+TRUNCATE = os.environ.get('TTS_TRUNCATE', '1') != '0'
+
+
+def load_cloned_voice(model, voice_file):
+    """Clona una voz desde un WAV corto y la guarda exportada para arrancar rapido."""
+    with open(voice_file, 'rb') as source:
+        digest = hashlib.sha256(source.read()).hexdigest()[:16]
+    cached = os.path.join(os.environ.get('HF_HOME', '/models'), f'voz-{digest}.safetensors')
+    if os.path.isfile(cached):
+        return model.get_state_for_audio_prompt(cached)
+    voice = model.get_state_for_audio_prompt(voice_file, truncate=TRUNCATE)
+    try:
+        export_model_state(voice, cached)
+    except OSError as error:
+        print(f'No se pudo guardar la voz exportada: {error}', flush=True)
+    return voice
 
 
 @asynccontextmanager
@@ -34,7 +51,7 @@ async def lifespan(app):
             if os.path.isfile(cached):
                 voice = model.get_state_for_audio_prompt(cached)
             else:
-                voice = model.get_state_for_audio_prompt(voice_file, truncate=True)
+                voice = model.get_state_for_audio_prompt(voice_file, truncate=TRUNCATE)
                 try:
                     export_model_state(voice, cached)
                 except OSError as error:
@@ -43,6 +60,18 @@ async def lifespan(app):
             # Los pesos publicos sin clonacion solo admiten las voces del catalogo.
             print(f'No se pudo clonar {voice_file}: {error}', flush=True)
     app.state.voice = voice if voice is not None else model.get_state_for_audio_prompt("lola")
+    # Voces extra por personaje: TTS_VOICE_FILE_<NOMBRE> (por ejemplo TTS_VOICE_FILE_BRENDA).
+    # Si el archivo no existe o no se puede clonar, ese personaje usa la voz por defecto.
+    app.state.voices = {}
+    for key, path in os.environ.items():
+        if not key.startswith('TTS_VOICE_FILE_') or not path or not os.path.isfile(path):
+            continue
+        name = key[len('TTS_VOICE_FILE_'):].lower()
+        try:
+            app.state.voices[name] = load_cloned_voice(model, path)
+            print(f'Voz de {name} cargada desde {path}', flush=True)
+        except Exception as error:
+            print(f'No se pudo cargar la voz de {name}: {error}', flush=True)
     yield
 
 
@@ -51,6 +80,7 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 
 class Speech(BaseModel):
     text: str = Field(min_length=1, max_length=3000)
+    voice: str | None = Field(default=None, max_length=32, pattern=r'^[A-Za-z0-9_-]*$')
 
 
 @app.get("/healthz")
@@ -68,7 +98,8 @@ def speech(payload: Speech):
         raise HTTPException(503, "La voz está ocupada")
     try:
         model = app.state.model
-        samples = model.generate_audio(app.state.voice, text).cpu().numpy()
+        voice = app.state.voices.get((payload.voice or '').lower(), app.state.voice)
+        samples = model.generate_audio(voice, text).cpu().numpy()
     finally:
         inference.release()
     audio = io.BytesIO()

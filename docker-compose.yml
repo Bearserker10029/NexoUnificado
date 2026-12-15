@@ -241,6 +241,9 @@ services:
       - ./pocket-tts/voces:/voces:ro
     environment:
       TTS_VOICE_FILE: /voces/Voz-Oshin-15s.wav
+      # Voz propia de Brenda (opcional): si el archivo no existe, Brenda usa la voz por defecto.
+      TTS_VOICE_FILE_BRENDA: ${BRENDA_VOICE_FILE:-/voces/Voz-Brenda-15s.wav}
+      TTS_TRUNCATE: ${TTS_TRUNCATE:-1}
       # Solo se usa para descargar los pesos con clonacion; despues quedan en el volumen.
       HF_TOKEN: ${HF_TOKEN:-}
     healthcheck:

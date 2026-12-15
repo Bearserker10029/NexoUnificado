@@ -66,6 +66,7 @@ type App struct {
 	tickets        *speechTickets
 	templates      *template.Template
 	configMu       sync.Mutex
+	voices         sync.Map // personaje con el que habla cada persona, para elegir su voz
 }
 
 func newApp(config *Config) (*App, error) {
@@ -1178,10 +1179,20 @@ func (a *App) speech(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusForbidden, "La autorización de audio caducó.")
 		return
 	}
-	a.synthesize(w, r, tenant, text)
+	a.synthesize(w, r, tenant, text, a.personaVoice(user))
 }
 
-func (a *App) synthesize(w http.ResponseWriter, r *http.Request, tenant, text string) {
+// personaVoice devuelve el nombre de la voz del personaje con el que habla esta persona ("" = voz por defecto).
+func (a *App) personaVoice(user *User) string {
+	if user == nil {
+		return ""
+	}
+	value, _ := a.voices.Load(user.Issuer + "|" + user.Sub)
+	name, _ := value.(string)
+	return name
+}
+
+func (a *App) synthesize(w http.ResponseWriter, r *http.Request, tenant, text, voice string) {
 	speechConfig, _ := a.loadConfig(tenant)["speech"].(map[string]any)
 	contentType := "audio/wav"
 	var response *http.Response
@@ -1215,7 +1226,7 @@ func (a *App) synthesize(w http.ResponseWriter, r *http.Request, tenant, text st
 		}
 		response, err = a.speechClient.Do(request)
 	} else {
-		payload, _ := json.Marshal(map[string]string{"text": text})
+		payload, _ := json.Marshal(map[string]string{"text": text, "voice": voice})
 		request, requestErr := http.NewRequestWithContext(r.Context(), http.MethodPost,
 			a.config.PocketTTSURL+"/speech", bytes.NewReader(payload))
 		if requestErr != nil {
@@ -1363,6 +1374,9 @@ func (a *App) stageChat(w http.ResponseWriter, r *http.Request) {
 	}
 	if brendaCard {
 		contextText = personaBrendaMarker + contextText
+		a.voices.Store(user.Issuer+"|"+user.Sub, "brenda")
+	} else {
+		a.voices.Store(user.Issuer+"|"+user.Sub, "")
 	}
 	answer, err := provider.Reply(r.Context(), trimmed, contextText)
 	if err != nil {
@@ -1449,7 +1463,7 @@ func stageError(w http.ResponseWriter, message string, status int) {
 
 func (a *App) stageSpeech(w http.ResponseWriter, r *http.Request) {
 	tenant := r.PathValue("tenant")
-	_, _, _, failure := a.apiAccess(r, tenant)
+	user, _, _, failure := a.apiAccess(r, tenant)
 	if failure != nil {
 		writeJSONError(w, failure.status, failure.message)
 		return
@@ -1468,5 +1482,5 @@ func (a *App) stageSpeech(w http.ResponseWriter, r *http.Request) {
 		stageError(w, "Se requiere texto para sintetizar.", http.StatusBadRequest)
 		return
 	}
-	a.synthesize(w, r, tenant, trimmed)
+	a.synthesize(w, r, tenant, trimmed, a.personaVoice(user))
 }
