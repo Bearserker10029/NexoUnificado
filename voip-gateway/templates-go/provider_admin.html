@@ -25,7 +25,14 @@
 </head>
 <body>
 <main>
-    <h1>Panel del proveedor</h1>
+    <header style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
+        <h1>Panel del proveedor</h1>
+        <form method="post" action="{{ .Path }}">
+            <input type="hidden" name="csrf" value="{{ .CSRF }}">
+            <input type="hidden" name="action" value="logout">
+            <button type="submit">Cerrar sesión</button>
+        </form>
+    </header>
     {{ if .Error }}<section class="error" role="alert">{{ .Error }}</section>{{ end }}
     {{ if .Message }}<section role="status">{{ .Message }}</section>{{ end }}
     {{ if .NewUser }}

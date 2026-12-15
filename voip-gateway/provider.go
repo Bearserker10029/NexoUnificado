@@ -324,6 +324,14 @@ func (a *App) providerAdminPanel(w http.ResponseWriter, r *http.Request) {
 			abort(w, http.StatusForbidden, "Forbidden")
 			return
 		}
+		if r.PostFormValue("action") == "logout" {
+			// Cierra la sesión del panel y la de Keycloak (realm del proveedor).
+			a.clearSession(w)
+			leave := a.config.NexoURL + "/keycloak/realms/" + providerRealm + "/protocol/openid-connect/logout?" +
+				url.Values{"client_id": {"voip"}, "post_logout_redirect_uri": {a.config.NexoURL + "/voip/"}}.Encode()
+			http.Redirect(w, r, leave, http.StatusSeeOther)
+			return
+		}
 		view.Selected = r.PostFormValue("empresa")
 	}
 	for _, name := range a.config.TenantOrder {
