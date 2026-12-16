@@ -1,7 +1,7 @@
 # Panel del proveedor
 
 `https://<NEXO_HOST>:8443/voip-sso/proveedor/` (servicio `voip-gateway`, en Go)
-permite crear el administrador de una empresa y elegir sus servicios.
+permite crear el administrador de una empresa y elegir sus servicios. El botón **Cerrar sesión** del panel termina la sesión del panel y la de Keycloak.
 
 ## Primera vez: crear la cuenta del proveedor
 

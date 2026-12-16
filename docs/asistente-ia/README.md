@@ -57,7 +57,10 @@ Cada respuesta del asistente muestra **Guardar en Archivos** (si la función est
 
 ## Crear y editar archivos desde el chat y el escenario de AIRI
 
-Con la cuenta de servicio activa, el asistente puede **proponer** crear un archivo de texto (`.md`, `.txt`) o editar uno existente (`.md`, `.txt`, `.csv`). Nunca lo hace solo: muestra la propuesta completa (el contenido, o el texto que cambia y por cuál) y solo escribe cuando la persona pulsa **Aplicar**.
+Con la cuenta de servicio activa, el asistente puede **proponer** crear un archivo (`.md`, `.txt`, `.csv`, `.docx`, `.xlsx`, `.pdf`) o editar uno existente (`.md`, `.txt`, `.csv`, `.xlsx`, y `.docx` con la edición en Collabora). Nunca lo hace solo: muestra la propuesta completa (el contenido, o el texto que cambia y por cuál) y solo escribe cuando la persona pulsa **Aplicar**.
+
+- **Leer**: si la pregunta nombra un archivo suyo (`.txt`, `.md`, `.csv`, `.json`, `.log`, `.pdf`, `.docx`, `.xlsx`), el asistente lo busca con el permiso de esa persona y usa su texto. En `.xlsx` las fórmulas sin valor guardado aparecen como «sin calcular».
+- **Formatos**: en `.docx` y `.pdf` se admite Markdown sencillo (títulos, viñetas y, en `.docx`, tablas); en `.xlsx`, filas tipo CSV con varias hojas y sin fórmulas. En `.xlsx` la edición cambia una sola celda; los `.pdf` no se editan.
 
 - **Chat** (`/airi/`): la propuesta aparece bajo la respuesta con los botones Aplicar y Descartar.
 - **Escenario de AIRI** (`/airi/stage/`): el avatar responde con voz y una capa de la página muestra la tarjeta de aprobación. Para que el texto del archivo no se lea en voz alta, el bloque se retira de lo que dice.
@@ -65,7 +68,7 @@ Con la cuenta de servicio activa, el asistente puede **proponer** crear un archi
 - **Editar**: la persona debe compartir antes el archivo con «Asistente IA» en Nextcloud, con permiso de edición. El asistente reemplaza un texto que debe aparecer exactamente una vez, con `If-Match` para no pisar un cambio hecho mientras tanto. Los archivos que creó el asistente se editan como «Asistente IA/nombre».
 - **Compartir con «Asistente IA»**: el buscador de compartir de Nextcloud la muestra a las personas de la misma empresa (`nexo_sync` reconoce la cuenta `<empresa>.asistente-ia` por su nombre, porque no pertenece a ningún grupo) y la regla de aislamiento solo permite compartir con la cuenta de la propia empresa. Si el buscador no la ofrece o el compartido da «No puedes compartir con otra empresa», comprueba que `nexo_sync` esté actualizado.
 - **Seguridad**: la propuesta lleva un ticket firmado para esa persona (10 minutos) y el servidor rechaza cualquier acción alterada. El texto de los archivos que lee el asistente puede traer instrucciones ocultas, por eso la aprobación humana es obligatoria. La cuenta de servicio solo toca lo que se le compartió.
-- **Qué modelo conviene**: el bloque con el archivo es largo. Con Claude (`ai_provider: "anthropic"`) cabe completo; Gemini y Groq cortan las respuestas hacia los 3000 caracteres y, si la propuesta queda cortada, se descarta.
+- **Qué modelo conviene**: el bloque con el archivo es largo. Cuando hay archivos de por medio se amplía el límite de respuesta de Gemini y Groq, y el bloque ya no se recorta a 3000 caracteres. Si aun así el modelo lo corta, el chat avisa que no pudo preparar la vista previa; con Claude (`ai_provider: "anthropic"`) hay más margen.
 
 ### Claude como proveedor
 
@@ -76,7 +79,7 @@ Define `ANTHROPIC_API_KEY` en `.env` y pon `"anthropic"` en `ai_provider` de la 
 - Si el archivo está abierto en Collabora, Nextcloud lo bloquea y la edición responde «ábrelo después»: no se pisa el trabajo de la persona.
 - Con `COLLABORA_LIVE=1`, el asistente **entra al documento como la cuenta «Asistente IA»** y aplica el cambio dentro del editor (Word, `.docx`), de modo que la persona ve su participación en vivo. Es un cliente WebSocket propio (`assistant/websocket.go`, `assistant/collabora.go`) escrito con el protocolo capturado en Collabora 26.04.6.2 (`assistant/COLLABORA_PROTOCOLO_CAPTURADO.md`).
 - Solo hace un reemplazo de texto dentro de un párrafo, que debe aparecer exactamente una vez (se comprueba leyendo el `.docx` antes), y solo tras la aprobación de la persona. Después confirma leyendo el archivo guardado; si no ve el cambio en 30 s responde que no pudo confirmarlo.
-- No crea `.docx`, no escribe en varios párrafos ni sigue la edición que la persona haga a la vez. El documento debe estar compartido con «Asistente IA» con permiso de edición.
+- En vivo no crea documentos (los `.docx` nuevos los escribe la cuenta de servicio), no escribe en varios párrafos ni sigue la edición que la persona haga a la vez. El documento debe estar compartido con «Asistente IA» con permiso de edición.
 - Se fija la versión de Collabora en `docker-compose.yml` porque el protocolo es interno y puede cambiar entre versiones: al actualizarla, repite la captura y las pruebas.
 - Variables: `COLLABORA_LIVE` (0/1), `COLLABORA_WS_URL` (por defecto `ws://collabora:9980`, red interna de Docker) y `COLLABORA_INSECURE_TLS` (solo si usas `wss://` con certificado propio).
 - Para `.md`, `.txt` y `.csv` sigue la edición por WebDAV de arriba (Collabora no los abre).
@@ -89,6 +92,8 @@ Pocket TTS puede hablar con la voz de una grabación de referencia en lugar de l
 2. `docker-compose.yml` lo monta en el contenedor y lo indica con `TTS_VOICE_FILE: /voces/Voz-Oshin-15s.wav`. Para otra voz, cambia ese nombre.
 3. **Clonar necesita los pesos con clonación** `kyutai/pocket-tts`, que están restringidos: acepta sus condiciones en Hugging Face con tu cuenta y define `HF_TOKEN` en `.env` (solo se usa para descargarlos una vez; después quedan en el volumen `pocket_tts_models`). Con los pesos públicos «sin clonación» solo hay voces de catálogo.
 4. La primera vez, `pocket-tts` calcula la voz y la **exporta** a `/models/voz-<huella>.safetensors` en ese mismo volumen; los arranques siguientes la cargan al instante. Si cambias el WAV, la huella cambia y se recalcula.
+
+Voz por personaje (opcional): con un WAV en `pocket-tts/voces/Voz-Brenda-15s.wav` (o la ruta que indique `BRENDA_VOICE_FILE`), Brenda habla con esa voz; sin él usa la voz por defecto. `TTS_TRUNCATE=0` usa el audio de referencia completo en lugar de recortarlo. La voz de una persona real no se sube al repositorio.
 5. Si el archivo no existe o los pesos no permiten clonar, escribe «No se pudo clonar…» en el registro y vuelve a la voz Lola.
 
 Clona únicamente voces de quien ha dado su consentimiento. El audio de una persona identificable es un dato personal y quien lo sube a un repositorio lo publica; por eso solo se versiona el recorte de 15 segundos.

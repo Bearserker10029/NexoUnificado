@@ -297,6 +297,8 @@ services:
       - "8081:80"
       - "8443:443"
     volumes:
+      # MODE=develop (por defecto) o production: ver nginx/mode/.
+      - ./nginx/mode/${MODE:-develop}.conf:/etc/nginx/mode.conf:ro
       - ./nginx/conf.d:/etc/nginx/conf.d:ro
       - ./nginx/snippets:/etc/nginx/snippets:ro
       - ./voip:/usr/share/nginx/voip:ro

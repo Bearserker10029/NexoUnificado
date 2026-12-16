@@ -79,6 +79,18 @@ docker compose logs voip-gateway
 docker compose logs asterisk
 ```
 
+### Modo develop o production
+
+`MODE` en `.env` controla el acceso directo a los servicios:
+
+- `develop` (por defecto): cada servicio se abre por su URL (`/element/`, `/airi/`, `/grafana/`…).
+- `production`: abrir la portada de un servicio por su URL lleva a `/docs/workspace/`.
+  Las salas de reunión, el inicio de sesión y los servicios dentro del espacio de
+  trabajo no cambian. No es un control de acceso: los permisos siguen siendo los de
+  cada servicio.
+
+Después de cambiarlo, ejecuta `docker compose up -d proxy`.
+
 ### Apagado
 
 ```powershell
