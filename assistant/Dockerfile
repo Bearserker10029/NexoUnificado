@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # SPDX-FileCopyrightText: 2026 Kent Lin, Luis Quillas, Jeniffer Castillo
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 FROM node:26-bookworm AS airi
 WORKDIR /airi
 ENV CI=true HUSKY=0 SKIP_SIMPLE_GIT_HOOKS=1

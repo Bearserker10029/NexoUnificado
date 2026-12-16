@@ -1,7 +1,7 @@
 # Licencia del personaje Oshin
 
 `Oshin.vrm` y el personaje Oshin **no** están cubiertos por la licencia
-Apache-2.0 del código de este repositorio.
+del código de este repositorio.
 
 © 2026 Harold, Oshin y Kent. Todos los derechos reservados, salvo lo siguiente:
 

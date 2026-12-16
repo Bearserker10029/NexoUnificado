@@ -1,5 +1,5 @@
 <!-- SPDX-FileCopyrightText: 2026 Kent Lin, Luis Quillas, Jeniffer Castillo
-     SPDX-License-Identifier: Apache-2.0 -->
+     SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
 # Asistente IA
 
 El [registro de empresas](../../tenants/registry.json) permite que el proveedor habilite la función para ACME y EDU con `ai_provider: ["groq", "gemini"]`. Un valor `null` la deshabilita para toda la empresa; omitir el campo elige Gemini. La habilitación no concede acceso por sí sola: el administrador de cada empresa decide desde **Sectores y usuarios** si pueden entrar todos, nadie o solo usuarios seleccionados.
@@ -10,7 +10,7 @@ El [registro de empresas](../../tenants/registry.json) permite que el proveedor 
 - [Reproductor de la respuesta](audio-pocket-tts.png) y [grabación WAV en español, generada por Pocket TTS](respuesta-pocket-tts.wav).
 - [Entrada Asistente IA · ACME en el menú de Nextcloud](menu-nextcloud.png). Al pulsarla, Keycloak reutilizó la sesión y abrió el chat sin pedir credenciales de nuevo.
 
-Copyright 2026 Kent Lin, Luis Quillas, Jeniffer Castillo. Las evidencias del grupo se entregan bajo Apache-2.0.
+Copyright 2026 Kent Lin, Luis Quillas, Jeniffer Castillo. Se distribuyen con la licencia del repositorio (ver `LICENSE`).
 
 ## Despliegue y comprobación
 

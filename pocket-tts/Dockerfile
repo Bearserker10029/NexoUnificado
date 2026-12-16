@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Kent Lin, Luis Quillas, Jeniffer Castillo
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 FROM python:3.12-slim
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 HF_HOME=/models OMP_NUM_THREADS=2 MKL_NUM_THREADS=2

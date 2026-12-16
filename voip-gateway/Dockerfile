@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # SPDX-FileCopyrightText: 2026 Kent Lin, Luis Quillas, Jeniffer Castillo
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 FROM golang:1.27.4-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./

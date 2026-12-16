@@ -303,11 +303,22 @@ Otros documentos técnicos:
 
 ## Licencias
 
-El código propio de NexoUnificado (`nexo-workspace`, `training`, `attendance`,
-las apps de Nextcloud `nexo_sync` y `nexo_workspace`, `voip-gateway`,
-`assistant` y los scripts) se distribuye bajo **Apache-2.0** (archivo `LICENSE` en la raíz). Las apps que
-se cargan dentro de Nextcloud declaran **AGPLv3+** en su `info.xml`, por la
-convención del ecosistema de apps de Nextcloud.
+NexoUnificado es de **código disponible** (*source-available*), no open source.
+
+- **Código propio** (`assistant`, `voip-gateway`, `nexo-workspace`, `training`,
+  `attendance`, los scripts y el resto del repositorio):
+  [PolyForm Noncommercial 1.0.0](LICENSE). Permite el uso personal, educativo y
+  otros fines no comerciales que detalla la licencia (incluye instituciones
+  públicas y organizaciones sin fines de lucro). **Todo uso por una empresa,
+  aunque sea solo interno, requiere una licencia comercial**: solicítela a los
+  autores desde [el repositorio](https://github.com/Bearserker10029/NexoUnificado).
+- **Apps de Nextcloud** (`nextcloud/apps/nexo_sync` y `nextcloud/apps/nexo_workspace`):
+  **AGPL-3.0-or-later**. Una empresa puede usarlas sin pagar, cumpliendo la AGPL.
+- **Personaje Oshin**: [su propia licencia](assistant/vrm-optimized/LICENSE-Oshin.md).
+- **Componentes de terceros**: conservan sus propias licencias.
+
+Las versiones publicadas antes de este cambio bajo Apache-2.0 siguen disponibles
+bajo esa licencia.
 
 Los servicios de terceros se despliegan con sus imágenes oficiales, sin
 redistribuir su código fuente, y conservan su propia licencia: Asterisk es

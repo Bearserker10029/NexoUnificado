@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Kent Lin, Luis Quillas, Jeniffer Castillo
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 (function () {
   "use strict";
   const form = document.getElementById("meeting");
