@@ -34,3 +34,7 @@ assistant/personal/*
 
 # Voz de referencia de Brenda: es la voz de una persona real, no se publica
 pocket-tts/voces/Voz-Brenda*
+
+# Copias y respaldos locales: no versionar
+.env.backup*
+*.copia
