@@ -1,10 +1,17 @@
-Bailes del asistente (formato VRM Animation, .vrma)
+Bailes del asistente (.vrma para VRM y .vmd para MMD o VRM)
 
 Coloca aqui los archivos con estos nombres exactos:
   baile1.vrma, baile2.vrma, ... hasta baile8.vrma
+  baile1.vmd,  baile2.vmd,  ... hasta baile8.vmd
+
+.vrma: solo modelos VRM (animacion VRM Animation nativa).
+.vmd:  modelos MMD (se reproduce directo) y modelos VRM (retargeting en vivo de
+       huesos MMD a huesos humanoides VRM). Solo funciona con archivos de baile
+       VMD con huesos estandar de MMD; se ignoran camara y luces.
 
 Despues reinicia el asistente (docker compose up -d assistant). El boton de baile
-(esquina inferior izquierda del asistente) los lista como "Baile 1", "Baile 2"...
-Tambien se puede cargar un .vrma desde el propio boton sin copiarlo aqui.
+(esquina superior derecha del asistente) los lista como "Baile 1 (VRMA)" o
+"Baile 1 (VMD)" y solo muestra los formatos compatibles con el personaje actual.
+Tambien se puede cargar un .vrma o .vmd desde el propio boton sin copiarlo aqui.
 
 Respeta la licencia de cada archivo y da credito al autor en el informe.

@@ -166,7 +166,7 @@ services:
       - ./assistant/vrm-optimized/Brenda.vrm:/app/stage/nexo/Brenda.vrm:ro
       # Texto privado de Brenda (opcional, fuera de git): assistant/personal/brenda.txt
       - ./assistant/personal:/personal:ro
-      # Bailes (.vrma) del asistente: baile1.vrma ... baile8.vrma (ver assistant/vrm-optimized/dances/LEEME.txt).
+      # Bailes del asistente: baile1..8.vrma (VRM) o baile1..8.vmd (MMD/VRM) (ver assistant/vrm-optimized/dances/LEEME.txt).
       - ./assistant/vrm-optimized/dances:/app/stage/nexo/dances:ro
     security_opt: [ "no-new-privileges:true" ]
     healthcheck:

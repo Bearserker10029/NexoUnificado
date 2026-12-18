@@ -591,7 +591,7 @@ func (a *App) stageIndex(w http.ResponseWriter, r *http.Request) {
 		// Capa que muestra las propuestas de archivo del asistente para aprobarlas.
 		metas += `<script src="` + prefix + `/assets/stage-files.js" defer></script>`
 	}
-	// Boton flotante para que el modelo VRM baile con musica (stage-dance.js).
+	// Boton flotante para que el modelo VRM o MMD baile con musica (stage-dance.js).
 	metas += `<script src="` + prefix + `/assets/stage-dance.js" defer></script>`
 	html := strings.Replace(string(raw), "<head>", "<head>"+metas, 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

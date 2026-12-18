@@ -726,84 +726,746 @@ replace(mobileDrawer, `          </RouterLink>
             :class="['mobile-tool-row min-h-13 rounded-none px-4 py-3']"
             @click="openPanel('about')"`)
 
-// Baile del asistente: el modelo VRM escucha eventos nexo-dance* (los emite stage-dance.js) y
-// cambia de la animacion de reposo a un baile .vrma en bucle. No toca nada mas del modelo.
+// Baile del asistente: los modelos VRM y MMD escuchan eventos nexo-dance* (los emite
+// stage-dance.js). VRM reproduce .vrma nativo y .vmd con retargeting en vivo a sus
+// huesos humanoides normalizados; MMD reproduce .vmd en bucle con velocidad ajustable.
 const vrmModel = 'packages/stage-ui-three/src/components/Model/VRMModel.vue'
+replace(vrmModel, '  AnimationMixer,\n  Box3,', '  AnimationClip,\n  AnimationMixer,\n  Box3,')
+replace(vrmModel, '  MeshStandardMaterial,\n  Raycaster,', '  MeshStandardMaterial,\n  NumberKeyframeTrack,\n  QuaternionKeyframeTrack,\n  Raycaster,')
+replace(vrmModel, '  SRGBColorSpace,\n  Vector3,', '  SRGBColorSpace,\n  Vector3,\n  VectorKeyframeTrack,')
 replace(vrmModel, 'const vrmAnimationMixer = ref<AnimationMixer>()', `const vrmAnimationMixer = ref<AnimationMixer>()
 
-const nexoDance: { mixer?: any, idle?: any, vrm?: any, action?: any, clips: Map<string, any> } = { clips: new Map() }
+// Nexo baile: eventos nexo-dance* emitidos por assistant/web/assets/stage-dance.js.
+// Reproduce .vrma nativo y .vmd con retargeting en vivo a los huesos humanoides
+// normalizados del VRM (VRM 0.x y 1.0). No toca nada mas del modelo.
+const nexoDance: {
+  mixer?: any
+  idle?: any
+  vrm?: any
+  action?: any
+  clips: Map<string, any>
+  cleanup?: () => void
+} = { clips: new Map() }
+
+let nexoDanceIdleCache: WeakMap<object, any> | undefined
+
+function nexoRememberDanceIdle(mixer: any, idle: any) {
+  if (!nexoDanceIdleCache)
+    nexoDanceIdleCache = ((window as any).__nexoDanceIdle ??= new WeakMap())
+  if (mixer && idle)
+    nexoDanceIdleCache.set(mixer, idle)
+}
 
 function nexoDanceState(dancing: boolean, error?: string) {
   window.dispatchEvent(new CustomEvent('nexo-dance-state', { detail: { dancing, error } }))
 }
 
+function nexoUnregisterDance() {
+  if (nexoDance.cleanup) {
+    nexoDance.cleanup()
+    nexoDance.cleanup = undefined
+  }
+  if (nexoDance.action) {
+    try { nexoDance.action.stop() } catch {}
+    nexoDance.action = undefined
+  }
+  if (nexoDance.idle) {
+    try {
+      nexoDance.idle.reset()
+      nexoDance.idle.setEffectiveWeight(1)
+      nexoDance.idle.play()
+    } catch {}
+  }
+  nexoDance.mixer = undefined
+  nexoDance.idle = undefined
+  nexoDance.vrm = undefined
+  nexoDance.clips.clear()
+  const bound = window as any
+  if (bound.__nexoDanceTarget === 'vrm')
+    delete bound.__nexoDanceTarget
+}
+
+// --- VMD -> pistas de huesos humanoides normalizados de VRM ---
+// Parser VMD binario autocontenido + retargeting en vivo. El enfoque de esqueleto
+// estandar MMD, IK de piernas y curvas bezier sigue la idea de MOTION PORT
+// (https://github.com/nounsgirl/motion-port, MIT License).
+
+const NEXO_I = [0, 0, 0, 1]
+const NEXO_Z = [0, 0, 0]
+const nexoAdd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+const nexoSub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const nexoMul = (a, s) => [a[0] * s, a[1] * s, a[2] * s]
+const nexoDot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const nexoLen = a => Math.hypot(a[0], a[1], a[2])
+const nexoUnit = a => nexoMul(a, 1 / (nexoLen(a) || 1))
+const nexoClamp = (v, a, b) => Math.max(a, Math.min(b, v))
+const nexoNormQ = (q) => {
+  const l = Math.hypot(q[0], q[1], q[2], q[3])
+  return l < 1e-10 ? NEXO_I.slice() : [q[0] / l, q[1] / l, q[2] / l, q[3] / l]
+}
+const nexoNegQ = q => [-q[0], -q[1], -q[2], -q[3]]
+const nexoInvQ = q => [-q[0], -q[1], -q[2], q[3]]
+function nexoQm(a, b) {
+  return [
+    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+  ]
+}
+function nexoRotate(q, v) {
+  const p = nexoQm(nexoQm(q, [v[0], v[1], v[2], 0]), nexoInvQ(q))
+  return [p[0], p[1], p[2]]
+}
+function nexoAxis(a, r) {
+  const u = nexoUnit(a)
+  return [u[0] * Math.sin(r / 2), u[1] * Math.sin(r / 2), u[2] * Math.sin(r / 2), Math.cos(r / 2)]
+}
+function nexoCross(a, b) {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+function nexoBetween(a, b) {
+  a = nexoUnit(a)
+  b = nexoUnit(b)
+  const d = nexoDot(a, b)
+  if (d < -0.999999) {
+    let c = nexoCross(a, [1, 0, 0])
+    if (nexoLen(c) < 0.001)
+      c = nexoCross(a, [0, 1, 0])
+    return nexoAxis(c, Math.PI)
+  }
+  return nexoNormQ([nexoCross(a, b)[0], nexoCross(a, b)[1], nexoCross(a, b)[2], 1 + d])
+}
+function nexoSlerp(a, b, t) {
+  let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
+  if (d < 0) {
+    b = nexoNegQ(b)
+    d = -d
+  }
+  if (d > 0.9995)
+    return nexoNormQ([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t])
+  const theta = Math.acos(nexoClamp(d, -1, 1))
+  const s = Math.sin(theta)
+  return [
+    (a[0] * Math.sin((1 - t) * theta) + b[0] * Math.sin(t * theta)) / s,
+    (a[1] * Math.sin((1 - t) * theta) + b[1] * Math.sin(t * theta)) / s,
+    (a[2] * Math.sin((1 - t) * theta) + b[2] * Math.sin(t * theta)) / s,
+    (a[3] * Math.sin((1 - t) * theta) + b[3] * Math.sin(t * theta)) / s,
+  ]
+}
+function nexoCanonical(s) {
+  return s.normalize('NFKC').replace(/\\s/g, '')
+}
+
+function nexoParseVmd(buffer) {
+  if (buffer.byteLength > 64 * 1024 * 1024)
+    throw new Error('el VMD supera los 64 MB')
+  const view = new DataView(buffer)
+  let offset = 0
+  const need = (n) => {
+    if (n < 0 || offset + n > view.byteLength)
+      throw new Error('el VMD esta incompleto o tiene datos invalidos')
+  }
+  const u8 = () => { need(1); return view.getUint8(offset++) }
+  const u32 = () => { need(4); const v = view.getUint32(offset, true); offset += 4; return v }
+  const f32 = () => { need(4); const v = view.getFloat32(offset, true); offset += 4; if (!Number.isFinite(v)) throw new Error('el VMD contiene numeros invalidos'); return v }
+  const bytes = (n) => { need(n); const out = new Uint8Array(view.buffer, view.byteOffset + offset, n).slice(); offset += n; return out }
+  const decoder = new TextDecoder('shift-jis')
+  const text = (n) => {
+    const a = bytes(n)
+    let z = -1
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] === 0) { z = i; break }
+    }
+    return decoder.decode(z < 0 ? a : a.subarray(0, z))
+  }
+  const count = (size) => {
+    const n = u32()
+    if (n > 1000000 || n * size > view.byteLength - offset)
+      throw new Error('el VMD tiene un numero de datos invalido')
+    return n
+  }
+  const magic = text(30)
+  if (magic !== 'Vocaloid Motion Data 0002' && magic !== 'Vocaloid Motion Data file')
+    throw new Error('no es un archivo VMD de MMD')
+  text(magic === 'Vocaloid Motion Data 0002' ? 20 : 10)
+  const bones = new Map()
+  const morphs = new Map()
+  const iks = new Map()
+  let maxFrame = 0
+  const insert = (map, rawName, key) => {
+    const name = nexoCanonical(rawName)
+    if (!name)
+      return
+    if (!map.has(name))
+      map.set(name, [])
+    map.get(name).push(key)
+  }
+  const boneCount = count(111)
+  for (let i = 0; i < boneCount; i++) {
+    const name = text(15)
+    const frame = u32()
+    const p = [f32(), f32(), -f32()]
+    const q = nexoNormQ([-f32(), -f32(), f32(), f32()])
+    const curve = bytes(64)
+    insert(bones, name, { frame, p, q, curve })
+    if (frame > maxFrame)
+      maxFrame = frame
+  }
+  const morphCount = count(23)
+  for (let i = 0; i < morphCount; i++) {
+    const name = text(15)
+    const frame = u32()
+    const weight = f32()
+    insert(morphs, name, { frame, weight })
+    if (frame > maxFrame)
+      maxFrame = frame
+  }
+  const skip = (size) => {
+    if (offset >= view.byteLength)
+      return
+    const n = count(size)
+    bytes(n * size)
+  }
+  skip(61)
+  skip(28)
+  skip(9)
+  if (offset < view.byteLength) {
+    const n = count(9)
+    for (let i = 0; i < n; i++) {
+      const frame = u32()
+      u8()
+      const ikCount = count(21)
+      for (let j = 0; j < ikCount; j++)
+        insert(iks, text(20), { frame, enabled: u8() !== 0 })
+    }
+  }
+  const organize = (map) => {
+    for (const [name, keys] of map) {
+      const unique = new Map()
+      for (const key of keys)
+        unique.set(key.frame, key)
+      map.set(name, Array.from(unique.values()).sort((a, b) => a.frame - b.frame))
+    }
+  }
+  organize(bones)
+  organize(morphs)
+  organize(iks)
+  if (!boneCount && !morphCount)
+    throw new Error('el VMD no tiene movimiento de personaje')
+  if (maxFrame > 30 * 60 * 10)
+    throw new Error('el VMD dura mas de 10 minutos')
+  return { bones, morphs, iks, maxFrame }
+}
+
+function nexoBracket(keys, f) {
+  if (f <= keys[0].frame)
+    return [keys[0], keys[0], 0]
+  let hi = keys.length - 1
+  if (f >= keys[hi].frame)
+    return [keys[hi], keys[hi], 0]
+  let lo = 0
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1
+    if (keys[mid].frame <= f)
+      lo = mid
+    else
+      hi = mid
+  }
+  return [keys[lo], keys[hi], (f - keys[lo].frame) / (keys[hi].frame - keys[lo].frame)]
+}
+function nexoBezier(t, c, k) {
+  const x1 = nexoClamp(c[k] / 127, 0, 1)
+  const y1 = nexoClamp(c[k + 4] / 127, 0, 1)
+  const x2 = nexoClamp(c[k + 8] / 127, 0, 1)
+  const y2 = nexoClamp(c[k + 12] / 127, 0, 1)
+  if (x1 === y1 && x2 === y2)
+    return t
+  const cubic = (u, a, b) => 3 * (1 - u) * (1 - u) * u * a + 3 * (1 - u) * u * u * b + u * u * u
+  let lo = 0
+  let hi = 1
+  let u = t
+  for (let i = 0; i < 18; i++) {
+    if (cubic(u, x1, x2) < t)
+      lo = u
+    else
+      hi = u
+    u = (lo + hi) / 2
+  }
+  return cubic(u, y1, y2)
+}
+function nexoVmdBoneAt(keys, f) {
+  if (!keys || !keys.length)
+    return { p: NEXO_Z, q: NEXO_I }
+  const [a, b, t] = nexoBracket(keys, f)
+  if (a === b)
+    return a
+  return {
+    p: [a.p[0] + (b.p[0] - a.p[0]) * nexoBezier(t, a.curve, 0), a.p[1] + (b.p[1] - a.p[1]) * nexoBezier(t, a.curve, 1), a.p[2] + (b.p[2] - a.p[2]) * nexoBezier(t, a.curve, 2)],
+    q: nexoSlerp(a.q, b.q, nexoBezier(t, a.curve, 3)),
+  }
+}
+function nexoVmdMorphAt(keys, f) {
+  if (!keys || !keys.length)
+    return 0
+  const [a, b, t] = nexoBracket(keys, f)
+  return nexoClamp(a.weight + (b.weight - a.weight) * t, 0, 1)
+}
+function nexoIkEnabled(keys, f) {
+  if (!keys || !keys.length || f < keys[0].frame)
+    return true
+  let lo = 0
+  let hi = keys.length
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1
+    if (keys[mid].frame <= f)
+      lo = mid
+    else
+      hi = mid
+  }
+  return keys[lo].enabled
+}
+
+function nexoMakeRig(angleDeg) {
+  const src = []
+  const bindings = []
+  const byName = new Map()
+  function source(name, parent, p) {
+    const n = src.length
+    src.push({ name, parent, p })
+    byName.set(name, n)
+    return n
+  }
+  function target(name, parent, s, c) {
+    const n = bindings.length
+    bindings.push({ name, parent, s, c })
+    return n
+  }
+  const root = source('全ての親', -1, NEXO_Z)
+  const center = source('センター', root, [0, 1, 0])
+  const groove = source('グルーブ', center, NEXO_Z)
+  const waist = source('腰', groove, NEXO_Z)
+  const lower = source('下半身', waist, NEXO_Z)
+  const upper = source('上半身', waist, [0, 0.12, 0])
+  const upper2 = source('上半身2', upper, [0, 0.15, 0])
+  const hips = target('hips', -1, lower, NEXO_I)
+  const spine = target('spine', hips, upper, NEXO_I)
+  const chest = target('chest', spine, upper2, NEXO_I)
+  const neckS = source('首', upper2, [0, 0.18, 0])
+  const neck = target('neck', chest, neckS, NEXO_I)
+  const headS = source('頭', neckS, [0, 0.08, 0])
+  target('head', neck, headS, NEXO_I)
+  const legs = []
+  for (const [jp, en, sign] of [['左', 'left', 1], ['右', 'right', -1]]) {
+    const c = nexoAxis([0, 0, 1], -sign * angleDeg * Math.PI / 180)
+    const shoulderS = source(jp + '肩', upper2, [sign * 0.07, 0.12, 0])
+    const shoulder = target(en + 'Shoulder', chest, shoulderS, NEXO_I)
+    const armS = source(jp + '腕', shoulderS, [sign * 0.1, 0, 0])
+    const arm = target(en + 'UpperArm', shoulder, armS, c)
+    const twistS = source(jp + '腕捩', armS, NEXO_Z)
+    const elbowS = source(jp + 'ひじ', twistS, nexoRotate(c, [sign * 0.27, 0, 0]))
+    const elbow = target(en + 'LowerArm', arm, elbowS, c)
+    const handTwist = source(jp + '手捩', elbowS, NEXO_Z)
+    const handS = source(jp + '手首', handTwist, nexoRotate(c, [sign * 0.24, 0, 0]))
+    const hand = target(en + 'Hand', elbow, handS, c)
+    for (const [finger, label, depth] of [['親指', 'Thumb', 0.035], ['人指', 'Index', 0.023], ['中指', 'Middle', 0], ['薬指', 'Ring', -0.023], ['小指', 'Little', -0.045]]) {
+      let ps = handS
+      let pt = hand
+      const parts = label === 'Thumb' ? ['Metacarpal', 'Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal']
+      for (let j = 0; j < 3; j++) {
+        const p = j === 0 ? [sign * (label === 'Thumb' ? 0.025 : 0.075), 0, depth] : [sign * 0.03, 0, label === 'Thumb' ? 0.03 : 0]
+        const s = source(jp + finger + (label === 'Thumb' ? j : j + 1), ps, nexoRotate(c, p))
+        pt = target(en + label + parts[j], pt, s, c)
+        ps = s
+      }
+    }
+    const thighS = source(jp + '足', lower, [sign * 0.09, -0.05, 0])
+    const thigh = target(en + 'UpperLeg', hips, thighS, NEXO_I)
+    const kneeS = source(jp + 'ひざ', thighS, [0, -0.43, 0])
+    const knee = target(en + 'LowerLeg', thigh, kneeS, NEXO_I)
+    const footS = source(jp + '足首', kneeS, [0, -0.44, 0])
+    const foot = target(en + 'Foot', knee, footS, NEXO_I)
+    const toeS = source(jp + 'つま先', footS, [0, -0.03, 0.12])
+    target(en + 'Toes', foot, toeS, NEXO_I)
+    const ikParent = source(jp + '足IK親', root, [sign * 0.09, 0, 0])
+    const controller = source(jp + '足IK', ikParent, [0, 0.08, 0])
+    legs.push({ jp, thighS, kneeS, footS, controller })
+  }
+  return { src, bindings, byName, legs, root }
+}
+
+function nexoPose(rig, vmd, frame) {
+  const scale = 0.08
+  const { src, bindings, legs, root } = rig
+  const p = []
+  const q = []
+  const local = []
+  for (let i = 0; i < src.length; i++) {
+    const b = src[i]
+    const s = nexoVmdBoneAt(vmd.bones.get(b.name), frame)
+    local[i] = s.q
+    const t = nexoAdd(b.p, nexoMul(s.p, scale))
+    p[i] = b.parent < 0 ? t : nexoAdd(p[b.parent], nexoRotate(q[b.parent], t))
+    q[i] = b.parent < 0 ? s.q : nexoQm(q[b.parent], s.q)
+  }
+  for (const leg of legs) {
+    const { jp, thighS: a, kneeS: b, footS: c, controller } = leg
+    if (!nexoIkEnabled(vmd.iks.get(jp + '足IK'), frame))
+      continue
+    const targetPos = p[controller]
+    const delta = nexoSub(targetPos, p[a])
+    const raw = nexoLen(delta)
+    const dist = nexoClamp(raw, 0.010001, 0.869999)
+    const dir = raw > 1e-7 ? nexoUnit(delta) : [0, -1, 0]
+    let forward = nexoRotate(q[a], [0, 0, 1])
+    let bend = nexoSub(forward, nexoMul(dir, nexoDot(forward, dir)))
+    if (nexoLen(bend) < 1e-5) {
+      forward = nexoRotate(q[root], [1, 0, 0])
+      bend = nexoSub(forward, nexoMul(dir, nexoDot(forward, dir)))
+    }
+    bend = nexoUnit(bend)
+    const along = (0.43 * 0.43 - 0.44 * 0.44 + dist * dist) / (2 * dist)
+    const height = Math.sqrt(Math.max(0, 0.43 * 0.43 - along * along))
+    const knee = nexoAdd(p[a], nexoAdd(nexoMul(dir, along), nexoMul(bend, height)))
+    const ankle = nexoAdd(p[a], nexoMul(dir, dist))
+    const old = q[a]
+    q[a] = nexoQm(nexoBetween(nexoRotate(old, [0, -1, 0]), nexoSub(knee, p[a])), old)
+    q[b] = nexoQm(nexoBetween(nexoRotate(q[a], [0, -1, 0]), nexoSub(ankle, knee)), q[a])
+    p[b] = knee
+    p[c] = ankle
+    q[c] = q[controller]
+    for (let j = c + 1; j < src.length; j++) {
+      if (src[j].parent === c) {
+        p[j] = nexoAdd(p[c], nexoRotate(q[c], src[j].p))
+        q[j] = nexoQm(q[c], local[j])
+      }
+    }
+  }
+  const world = bindings.map(b => nexoNormQ(nexoQm(q[b.s], b.c)))
+  const rotations = bindings.map((b, i) => (b.parent < 0 ? world[i] : nexoNormQ(nexoQm(nexoInvQ(world[b.parent]), world[i]))))
+  const hipsPos = p[bindings[0].s]
+  return { rotations, hipsPos }
+}
+
+const NEXO_EXPR_MORPHS = {
+  aa: ['あ'],
+  ih: ['い'],
+  ou: ['う'],
+  ee: ['え'],
+  oh: ['お'],
+  blink: ['まばたき'],
+  blinkLeft: ['ウィンク', 'ウィンク2', 'ウィンク左'],
+  blinkRight: ['ウィンク右', 'ウィンク2右'],
+  happy: ['笑い', 'にこり'],
+  angry: ['怒り'],
+  sad: ['悲しい'],
+  relaxed: ['なごみ'],
+  surprised: ['びっくり'],
+}
+
+function nexoClipFromVmd(buffer, vrm) {
+  const vmd = nexoParseVmd(buffer)
+  const rig = nexoMakeRig(35)
+  const humanoid = vrm?.humanoid
+  if (!humanoid)
+    throw new Error('el modelo no tiene esqueleto humanoide VRM')
+  const mapped = []
+  const bindings = []
+  rig.bindings.forEach((b, index) => {
+    const node = humanoid.getNormalizedBoneNode(b.name)
+    if (node) {
+      mapped.push({ index, node, name: b.name })
+      bindings.push({ b, index, node })
+    }
+  })
+  const recognized = rig.src.filter(s => vmd.bones.has(s.name)).length
+  if (!recognized)
+    throw new Error('el VMD no usa huesos estandar de MMD compatibles')
+  const morphMap = []
+  const expressionManager = vrm.expressionManager
+  if (expressionManager) {
+    for (const [expression, aliases] of Object.entries(NEXO_EXPR_MORPHS)) {
+      const keys = aliases.map(a => vmd.morphs.get(nexoCanonical(a))).filter(Boolean)
+      if (!keys.length)
+        continue
+      const trackName = expressionManager.getExpressionTrackName(expression)
+      if (trackName)
+        morphMap.push({ trackName, keys })
+    }
+  }
+  const totalFrames = Math.max(1, Math.ceil(vmd.maxFrame))
+  const count = totalFrames + 1
+  const duration = totalFrames / 30
+  const times = new Float32Array(count)
+  const values = mapped.map(() => new Float32Array(count * 4))
+  const hipsValues = new Float32Array(count * 3)
+  const hipsNode = humanoid.getNormalizedBoneNode('hips')
+  const baseHips = hipsNode ? hipsNode.position.clone() : { x: 0, y: 1, z: 0 }
+  const hipScale = baseHips.y
+  const morphValues = morphMap.map(() => new Float32Array(count))
+  const prevQ = mapped.map(() => null)
+  const metaVersion = vrm.meta?.metaVersion
+  for (let i = 0; i < count; i++) {
+    const frame = Math.min(vmd.maxFrame, i)
+    times[i] = frame / 30
+    const pose = nexoPose(rig, vmd, frame)
+    for (let j = 0; j < mapped.length; j++) {
+      let q = pose.rotations[mapped[j].index]
+      if (metaVersion === '0')
+        q = [-q[0], q[1], -q[2], q[3]]
+      if (i > 0 && nexoDot(q, prevQ[j]) < 0)
+        q = nexoNegQ(q)
+      prevQ[j] = q
+      values[j].set(q, i * 4)
+    }
+    const hp = pose.hipsPos
+    hipsValues[i * 3] = baseHips.x + hp[0] * hipScale
+    hipsValues[i * 3 + 1] = baseHips.y + (hp[1] - 1) * hipScale
+    hipsValues[i * 3 + 2] = baseHips.z + hp[2] * hipScale
+    for (let j = 0; j < morphMap.length; j++) {
+      let w = 0
+      for (const keys of morphMap[j].keys)
+        w = Math.max(w, nexoVmdMorphAt(keys, frame))
+      morphValues[j][i] = w
+    }
+  }
+  if (metaVersion === '0') {
+    for (let i = 0; i < count; i++) {
+      hipsValues[i * 3] = -hipsValues[i * 3]
+      hipsValues[i * 3 + 2] = -hipsValues[i * 3 + 2]
+    }
+  }
+  const tracks = []
+  mapped.forEach((m, j) => {
+    tracks.push(new QuaternionKeyframeTrack(m.node.name + '.quaternion', times, values[j]))
+  })
+  if (hipsNode)
+    tracks.push(new VectorKeyframeTrack(hipsNode.name + '.position', times, hipsValues))
+  morphMap.forEach((m, j) => {
+    tracks.push(new NumberKeyframeTrack(m.trackName, times, morphValues[j]))
+  })
+  if (!tracks.length)
+    throw new Error('no se pudo crear ninguna pista para este modelo')
+  return new AnimationClip('nexo-vmd', duration, tracks)
+}
+
 function nexoRegisterDance(mixer: any, idle: any, vrm: any) {
+  nexoUnregisterDance()
   nexoDance.mixer = mixer
   nexoDance.idle = idle
   nexoDance.vrm = vrm
   nexoDance.action = undefined
   nexoDance.clips = new Map()
-  const bound = window as any
-  if (!bound.__nexoDanceBound) {
-    bound.__nexoDanceBound = true
-    window.addEventListener('nexo-dance', async (event: Event) => {
-      const detail = (event as CustomEvent).detail || {}
-      const url = String(detail.url || '')
-      if (!url || !nexoDance.mixer || !nexoDance.vrm)
-        return
-      try {
-        let clip = nexoDance.clips.get(url)
-        if (!clip) {
+  if (idle)
+    nexoRememberDanceIdle(mixer, idle)
+
+  const onDance = async (event: Event) => {
+    const detail = (event as CustomEvent).detail || {}
+    const url = String(detail.url || '')
+    if (!url || !nexoDance.mixer || !nexoDance.vrm)
+      return
+    const ownerMixer = nexoDance.mixer
+    const ownerVrm = nexoDance.vrm
+    const kind = String(detail.kind || (/\\.vmd(\\?|#|$)/i.test(url) ? 'vmd' : 'vrma'))
+    try {
+      let clip = nexoDance.clips.get(kind + ':' + url)
+      if (!clip) {
+        if (kind === 'vmd') {
+          const response = await fetch(url)
+          if (!response.ok)
+            throw new Error('no se pudo descargar el VMD')
+          const buffer = await response.arrayBuffer()
+          clip = nexoClipFromVmd(buffer, ownerVrm)
+        }
+        else {
           const animation = await loadVRMAnimation(url)
-          clip = await clipFromVRMAnimation(nexoDance.vrm, animation)
+          clip = await clipFromVRMAnimation(ownerVrm, animation)
           if (!clip)
             throw new Error('archivo sin animacion VRM')
-          reAnchorRootPositionTrack(clip, nexoDance.vrm)
-          nexoDance.clips.set(url, clip)
+          reAnchorRootPositionTrack(clip, ownerVrm)
         }
-        const action = nexoDance.mixer.clipAction(clip)
-        action.reset()
-        action.setLoop(2201, Infinity)
-        action.setEffectiveTimeScale(Number(detail.speed) || 1)
-        if (nexoDance.action && nexoDance.action !== action)
-          nexoDance.action.fadeOut(0.4)
-        nexoDance.idle.fadeOut(0.4)
-        action.setEffectiveWeight(1)
-        action.fadeIn(0.4)
-        action.play()
-        nexoDance.action = action
-        nexoDanceState(true)
+        if (nexoDance.mixer !== ownerMixer)
+          return
+        nexoDance.clips.set(kind + ':' + url, clip)
       }
-      catch (error) {
-        console.warn('Nexo dance failed', error)
-        nexoDanceState(false, error instanceof Error ? error.message : 'error')
-      }
-    })
-    window.addEventListener('nexo-dance-speed', (event: Event) => {
-      const speed = Number(((event as CustomEvent).detail || {}).speed)
-      if (nexoDance.action && Number.isFinite(speed) && speed > 0)
-        nexoDance.action.setEffectiveTimeScale(speed)
-    })
-    window.addEventListener('nexo-dance-stop', () => {
-      if (nexoDance.action)
+      if (nexoDance.mixer !== ownerMixer)
+        return
+      const action = ownerMixer.clipAction(clip)
+      action.reset()
+      action.setLoop(2201, Infinity)
+      action.setEffectiveTimeScale(Number(detail.speed) || 1)
+      if (nexoDance.action && nexoDance.action !== action)
         nexoDance.action.fadeOut(0.4)
-      nexoDance.action = undefined
-      if (nexoDance.idle) {
-        nexoDance.idle.reset()
-        nexoDance.idle.setEffectiveWeight(1)
-        nexoDance.idle.fadeIn(0.4)
-        nexoDance.idle.play()
-      }
-      nexoDanceState(false)
-    })
+      if (nexoDance.idle)
+        nexoDance.idle.fadeOut(0.4)
+      action.setEffectiveWeight(1)
+      action.fadeIn(0.4)
+      action.play()
+      nexoDance.action = action
+      nexoDanceState(true)
+    }
+    catch (error) {
+      console.warn('Nexo dance failed', error)
+      if (nexoDance.mixer === ownerMixer)
+        nexoDanceState(false, error instanceof Error ? error.message : 'error')
+    }
   }
+  const onSpeed = (event: Event) => {
+    const speed = Number(((event as CustomEvent).detail || {}).speed)
+    if (nexoDance.action && Number.isFinite(speed) && speed > 0)
+      nexoDance.action.setEffectiveTimeScale(speed)
+  }
+  const onStop = () => {
+    if (nexoDance.action)
+      nexoDance.action.fadeOut(0.4)
+    nexoDance.action = undefined
+    if (nexoDance.idle) {
+      nexoDance.idle.reset()
+      nexoDance.idle.setEffectiveWeight(1)
+      nexoDance.idle.fadeIn(0.4)
+      nexoDance.idle.play()
+    }
+    nexoDanceState(false)
+  }
+  window.addEventListener('nexo-dance', onDance)
+  window.addEventListener('nexo-dance-speed', onSpeed)
+  window.addEventListener('nexo-dance-stop', onStop)
+  nexoDance.cleanup = () => {
+    window.removeEventListener('nexo-dance', onDance)
+    window.removeEventListener('nexo-dance-speed', onSpeed)
+    window.removeEventListener('nexo-dance-stop', onStop)
+  }
+  const bound = window as any
+  bound.__nexoDanceTarget = 'vrm'
   bound.__nexoDanceReady = true
-  window.dispatchEvent(new CustomEvent('nexo-dance-ready'))
-}`)
+  window.dispatchEvent(new CustomEvent('nexo-dance-ready', { detail: { target: 'vrm' } }))
+}
+`)
 replace(vrmModel, '    nextVrmAnimationMixer.clipAction(clip).play()\n', `    const nexoIdleAction = nextVrmAnimationMixer.clipAction(clip)
     nexoIdleAction.play()
+    nexoRememberDanceIdle(nextVrmAnimationMixer, nexoIdleAction)
     nexoRegisterDance(nextVrmAnimationMixer, nexoIdleAction, _vrm)
 `)
+replace(vrmModel, `        commitManagedVrmInstance(reusableInstance, currentLoadReason)
+        didCommitLoad = true
+`, `        commitManagedVrmInstance(reusableInstance, currentLoadReason)
+        didCommitLoad = true
+        nexoRegisterDance(reusableInstance.mixer, nexoDanceIdleCache?.get(reusableInstance.mixer), reusableInstance.vrm)
+`)
+replace(vrmModel, `onUnmounted(() => {
+  componentCleanUp('component-unmount')
+})`, `onUnmounted(() => {
+  nexoUnregisterDance()
+  componentCleanUp('component-unmount')
+})`)
 
+const mmdAnimationManager = 'packages/stage-ui-mmd/src/composables/mmd/animation-manager.ts'
+replace(mmdAnimationManager, '  function setPhysicsEnabled(enabled: boolean): void {', `  /** Adjusts playback speed for every motion (used by the Nexo dance button). */
+  function setTimeScale(scale: number): void {
+    mixer.timeScale = Number.isFinite(scale) && scale > 0 ? scale : 1
+  }
+
+  function setPhysicsEnabled(enabled: boolean): void {`)
+replace(mmdAnimationManager, '    setIdleMotion,\n    setPhysicsEnabled,', '    setIdleMotion,\n    setTimeScale,\n    setPhysicsEnabled,')
+
+const mmdScene = 'packages/stage-ui-mmd/src/components/scenes/MMD.vue'
+replace(mmdScene, 'const clock = new Clock()\nlet rafHandle = 0', `const clock = new Clock()
+let rafHandle = 0
+
+// Nexo baile: eventos nexo-dance* de assistant/web/assets/stage-dance.js.
+// Reproduce .vmd nativos en bucle sobre el esqueleto del modelo MMD, con velocidad.
+const nexoDance: { cleanup?: () => void, clips: Map<string, any> } = { clips: new Map() }
+const NEXO_DANCE_CLIP = 'nexo-dance'
+
+function nexoDanceState(dancing: boolean, error?: string) {
+  window.dispatchEvent(new CustomEvent('nexo-dance-state', { detail: { dancing, error } }))
+}
+
+function nexoUnregisterDance() {
+  if (nexoDance.cleanup) {
+    nexoDance.cleanup()
+    nexoDance.cleanup = undefined
+  }
+  nexoDance.clips.clear()
+  const bound = window as any
+  if (bound.__nexoDanceTarget === 'mmd')
+    delete bound.__nexoDanceTarget
+}
+
+function nexoRegisterDance() {
+  nexoUnregisterDance()
+  const onDance = async (event: Event) => {
+    const detail = (event as CustomEvent).detail || {}
+    const url = String(detail.url || '')
+    if (!url || !mesh || !animation)
+      return
+    const kind = String(detail.kind || (/\\.vmd(\\?|#|$)/i.test(url) ? 'vmd' : ''))
+    if (kind !== 'vmd') {
+      nexoDanceState(false, 'los bailes .vrma solo funcionan con modelos VRM; para MMD usa un .vmd')
+      return
+    }
+    const ownerMesh = mesh
+    const ownerAnimation = animation
+    try {
+      let clip = nexoDance.clips.get(url)
+      if (!clip) {
+        clip = await loadMMDAnimationClip(url, ownerMesh)
+        if (!clip || clip.tracks.length === 0)
+          throw new Error('el VMD no coincide con los huesos o expresiones de este modelo')
+        nexoDance.clips.set(url, clip)
+      }
+      if (mesh !== ownerMesh || animation !== ownerAnimation)
+        return
+      ownerAnimation.registerClip(NEXO_DANCE_CLIP, clip)
+      const speed = Number(detail.speed)
+      ownerAnimation.setTimeScale(Number.isFinite(speed) && speed > 0 ? speed : 1)
+      if (!ownerAnimation.playAction(NEXO_DANCE_CLIP, { loop: true, crossfade: 0.4 }))
+        throw new Error('no se pudo iniciar el baile')
+      nexoDanceState(true)
+    }
+    catch (error) {
+      console.warn('Nexo dance failed', error)
+      if (mesh === ownerMesh)
+        nexoDanceState(false, error instanceof Error && error.message ? error.message : 'no se pudo leer el VMD')
+    }
+  }
+  const onSpeed = (event: Event) => {
+    const speed = Number(((event as CustomEvent).detail || {}).speed)
+    if (animation && Number.isFinite(speed) && speed > 0)
+      animation.setTimeScale(speed)
+  }
+  const onStop = () => {
+    if (!animation)
+      return
+    animation.setTimeScale(1)
+    animation.playIdle(0.4)
+    nexoDanceState(false)
+  }
+  window.addEventListener('nexo-dance', onDance)
+  window.addEventListener('nexo-dance-speed', onSpeed)
+  window.addEventListener('nexo-dance-stop', onStop)
+  nexoDance.cleanup = () => {
+    window.removeEventListener('nexo-dance', onDance)
+    window.removeEventListener('nexo-dance-speed', onSpeed)
+    window.removeEventListener('nexo-dance-stop', onStop)
+  }
+  const bound = window as any
+  bound.__nexoDanceTarget = 'mmd'
+  bound.__nexoDanceReady = true
+  window.dispatchEvent(new CustomEvent('nexo-dance-ready', { detail: { target: 'mmd' } }))
+}
+`)
+replace(mmdScene, `    // Bind any motions imported before this model mounted.
+    await syncMotions()
+  }`, `    // Bind any motions imported before this model mounted.
+    await syncMotions()
+    nexoRegisterDance()
+  }`)
+replace(mmdScene, `  resolved = undefined
+  mmdStore.isModelLoaded = false
+}`, `  resolved = undefined
+  mmdStore.isModelLoaded = false
+  nexoUnregisterDance()
+}`)
 replace(`${stageUI}/stores/display-models.ts`, 'const displayModelsPresets: DisplayModel[] = [',
   "const displayModelsPresets: DisplayModel[] = [\n  { id: 'preset-vrm-oshin', format: DisplayModelFormat.VRM, type: 'url', url: '/airi/stage/nexo/Oshin.vrm', name: 'Oshin', previewImage: '/airi/stage/nexo/Oshin-preview.png', importedAt: 1733113886841 },\n  { id: 'preset-vrm-brenda', format: DisplayModelFormat.VRM, type: 'url', url: '/airi/stage/nexo/Brenda.vrm', name: 'Brenda', importedAt: 1733113886842 },")

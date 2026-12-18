@@ -1,7 +1,8 @@
-/* Baile del asistente: boton flotante para que el modelo VRM baile con musica.
-   Reproduce animaciones .vrma (las del servidor o un archivo local) y una
-   musica elegida por el usuario. Todo ocurre en el navegador: ningun archivo
-   se sube al servidor. El modelo recibe eventos nexo-dance* (ver configure.mjs). */
+/* Baile del asistente: boton flotante para que el modelo baile con musica.
+   Reproduce animaciones .vrma (solo modelos VRM) y .vmd (modelos MMD nativo o
+   retargeting en vivo sobre modelos VRM), del servidor o un archivo local, y
+   una musica elegida por el usuario. Todo ocurre en el navegador: ningun
+   archivo se sube al servidor. El modelo recibe eventos nexo-dance* (ver configure.mjs). */
 (function () {
   'use strict';
   if (window.__nexoDanceUi) { return; }
@@ -10,8 +11,10 @@
   var DANCE_BASE = '/airi/stage/nexo/dances/';
   var MAX_DANCES = 8;
   var DANCE_NAMES = { 1: 'Disco', 2: 'Hip hop', 3: 'Wave dance', 4: 'Breakdance' };
+  var DANCE_FORMATS = ['vrma', 'vmd'];
   var st = {
-    dancing: false, customDance: null, music: null, musicName: '',
+    dancing: false, customDance: null, customName: '', customKind: '',
+    serverPromise: null, music: null, musicName: '',
     audio: null, ctx: null, analyser: null, raf: 0, smooth: 0, avg: 0, lastSend: 0
   };
   var el = {};
@@ -54,8 +57,8 @@
 
     create('label', { textContent: 'Baile' }, el.panel);
     el.select = create('select', {}, el.panel);
-    el.danceFile = create('input', { type: 'file', accept: '.vrma', hidden: true }, el.panel);
-    el.loadDance = create('button', { type: 'button', textContent: 'Cargar baile (.vrma)' }, el.panel);
+    el.danceFile = create('input', { type: 'file', accept: '.vrma,.vmd', hidden: true }, el.panel);
+    el.loadDance = create('button', { type: 'button', textContent: 'Cargar baile (.vrma o .vmd)' }, el.panel);
 
     create('label', { textContent: 'Musica' }, el.panel);
     el.musicFile = create('input', { type: 'file', accept: 'audio/*', hidden: true }, el.panel);
@@ -118,39 +121,118 @@
     el.panel.style.right = Math.max(8, right - 52) + 'px';
   }
 
-  function fillDances() {
-    el.select.innerHTML = '';
-    var added = 0;
-    var checks = [];
-    for (var i = 1; i <= MAX_DANCES; i += 1) {
-      (function (n) {
-        var url = DANCE_BASE + 'baile' + n + '.vrma';
-        checks.push(fetch(url, { method: 'HEAD' }).then(function (res) {
-          return res.ok ? { n: n, url: url } : null;
-        }).catch(function () { return null; }));
-      })(i);
+  function nexoDanceTarget() {
+    var target = window.__nexoDanceTarget;
+    return typeof target === 'string' ? target : '';
+  }
+
+  // Compatibilidad entre formato de baile y tipo de modelo del escenario.
+  function kindAllowed(kind) {
+    var target = nexoDanceTarget();
+    if (!target) { return true; }
+    if (target === 'mmd') { return kind === 'vmd'; }
+    if (target === 'vrm') { return kind === 'vrma' || kind === 'vmd'; }
+    return false;
+  }
+
+  function incompatibility(kind) {
+    if (kind !== 'vrma' && kind !== 'vmd') { return 'Formato de baile no reconocido: usa .vrma o .vmd.'; }
+    var target = nexoDanceTarget();
+    if (!target) { return 'Espera a que cargue el personaje en el escenario.'; }
+    if (target === 'vrm') { return ''; }
+    if (target === 'mmd') {
+      if (kind === 'vmd') { return ''; }
+      return 'Los bailes .vrma solo funcionan con modelos VRM. Para un modelo MMD usa un .vmd.';
     }
-    Promise.all(checks).then(function (results) {
-      results.forEach(function (item) {
-        if (!item) { return; }
-        var option = create('option', { value: item.url, textContent: DANCE_NAMES[item.n] || ('Baile ' + item.n) }, el.select);
-        if (!added) { option.selected = true; }
+    return 'El personaje actual no admite bailes.';
+  }
+
+  function kindOfOption(option) {
+    if (!option) { return ''; }
+    var kind = option.dataset ? option.dataset.kind : '';
+    if (kind) { return kind; }
+    if (/\.vmd(\?|#|$)/i.test(option.value)) { return 'vmd'; }
+    if (/\.vrma(\?|#|$)/i.test(option.value)) { return 'vrma'; }
+    return '';
+  }
+
+  // Lista los bailes del servidor bailando por N para .vrma y .vmd (una sola vez).
+  function loadServerDances() {
+    if (!st.serverPromise) {
+      var checks = [];
+      for (var i = 1; i <= MAX_DANCES; i += 1) {
+        (function (n) {
+          DANCE_FORMATS.forEach(function (kind) {
+            var url = DANCE_BASE + 'baile' + n + '.' + kind;
+            checks.push(fetch(url, { method: 'HEAD' }).then(function (res) {
+              return res.ok ? { n: n, url: url, kind: kind } : null;
+            }).catch(function () { return null; }));
+          });
+        })(i);
+      }
+      st.serverPromise = Promise.all(checks).then(function (results) {
+        return results.filter(function (item) { return !!item; });
+      });
+    }
+    return st.serverPromise;
+  }
+
+  function fillDances(wantValue) {
+    if (!el.select) { return; }
+    var wanted = wantValue !== undefined ? wantValue : el.select.value;
+    loadServerDances().then(function (items) {
+      if (!el.select) { return; }
+      el.select.innerHTML = '';
+      var added = 0;
+      items.forEach(function (item) {
+        if (!kindAllowed(item.kind)) { return; }
+        var label = (DANCE_NAMES[item.n] || ('Baile ' + item.n)) + ' (' + item.kind.toUpperCase() + ')';
+        var option = create('option', { value: item.url, textContent: label }, el.select);
+        option.dataset.kind = item.kind;
         added += 1;
       });
-      if (!added) {
-        create('option', { value: '', textContent: 'Sin bailes del servidor: carga un .vrma' }, el.select);
+      if (st.customDance && kindAllowed(st.customKind)) {
+        var custom = create('option', {
+          value: st.customDance,
+          textContent: st.customName + ' (' + st.customKind.toUpperCase() + ')'
+        }, el.select);
+        custom.dataset.kind = st.customKind;
+        added += 1;
       }
+      if (!added) {
+        var hint = nexoDanceTarget() === 'mmd' ? 'carga un .vmd' : 'carga un .vrma o .vmd';
+        create('option', { value: '', textContent: 'Sin bailes del servidor: ' + hint }, el.select);
+        return;
+      }
+      var found = false;
+      for (var i = 0; i < el.select.options.length; i += 1) {
+        if (el.select.options[i].value === wanted) {
+          el.select.options[i].selected = true;
+          found = true;
+          break;
+        }
+      }
+      if (!found && el.select.options.length) { el.select.options[0].selected = true; }
     });
   }
 
   function onDanceFile() {
     var file = el.danceFile.files && el.danceFile.files[0];
     if (!file) { return; }
+    var name = file.name || '';
+    var kind = /\.vmd$/i.test(name) ? 'vmd' : (/\.vrma$/i.test(name) ? 'vrma' : '');
+    var problem = incompatibility(kind);
+    if (problem) {
+      say(problem);
+      el.danceFile.value = '';
+      return;
+    }
     if (st.customDance) { URL.revokeObjectURL(st.customDance); }
     st.customDance = URL.createObjectURL(file);
-    var option = create('option', { value: st.customDance, textContent: file.name }, el.select);
-    option.selected = true;
-    say('Baile cargado: ' + file.name);
+    st.customName = name;
+    st.customKind = kind;
+    fillDances(st.customDance);
+    say('Baile cargado: ' + name);
   }
 
   function onMusicFile() {
@@ -201,8 +283,12 @@
   }
 
   function start() {
+    var option = el.select.options[el.select.selectedIndex];
     var url = el.select.value;
     if (!url) { say('Elige o carga un baile primero.'); return; }
+    var kind = kindOfOption(option);
+    var problem = incompatibility(kind);
+    if (problem) { say(problem); return; }
     say('');
     st.dancing = true;
     el.go.textContent = 'Detener';
@@ -213,7 +299,7 @@
       st.audio.play().catch(function () { say('El navegador no dejo reproducir la musica.'); });
       if (el.beat.checked) { startBeatFollow(); }
     }
-    send('nexo-dance', { url: url, speed: Number(el.speed.value) });
+    send('nexo-dance', { url: url, speed: Number(el.speed.value), kind: kind });
   }
 
   function stop() {
@@ -227,7 +313,9 @@
 
   window.addEventListener('nexo-dance-ready', function () {
     if (st.dancing) { stop(); }
+    var hadUi = !!el.fab;
     build();
+    if (hadUi) { fillDances(); }
   });
   window.addEventListener('hashchange', syncVisibility);
   window.addEventListener('resize', placeFab);
